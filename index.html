@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Sylva Leaf — Plant disease detection</title>
+<meta name="description" content="Photograph any plant or crop. Five AI models vote on what is wrong and show you how much they agree.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ============ Sylva Leaf — design tokens (project theme) ============ */
+:root{
+  --ink:#ffffff;
+  --ink-soft:rgba(255,255,255,.62);
+  --ink-faint:rgba(255,255,255,.44);
+  --rule:rgba(255,255,255,.09);
+  --card:#f2f3ef;
+  --card-ink:#23261f;
+  --card-label:#7c8177;
+  --bg:#151711;
+  --bg-2:#1c1f18;
+  --moss:#23261f;
+  --olive:#383b34;
+  --olive-2:#4a4d44;
+  --cream:#eef1e7;
+  --green:#5b7a47;
+  --green-2:#7da05c;
+  --sage:#b8c99a;
+  --sage-soft:#dbe7c3;
+  --amber:#d9a441;
+  --coral:#e0654f;
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --ease-out:cubic-bezier(.16,1,.3,1);
+  --radius:26px;
+  --shadow-lg:0 30px 80px -20px rgba(0,0,0,.55);
+  --shadow-md:0 18px 50px -18px rgba(0,0,0,.5);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  font-family:'Lexend',system-ui,sans-serif;
+  background:
+    radial-gradient(1100px 620px at 85% -10%, rgba(91,122,71,.34), transparent 62%),
+    radial-gradient(900px 560px at -10% 32%, rgba(184,201,154,.14), transparent 60%),
+    radial-gradient(1000px 700px at 50% 115%, rgba(56,59,52,.55), transparent 65%),
+    linear-gradient(180deg,#191c15 0%, var(--bg) 30%, #101208 100%);
+  color:var(--ink);
+  min-height:100vh;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+body::before{ /* film grain */
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+}
+::selection{background:var(--green-2);color:#101208}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--sage);outline-offset:3px;border-radius:8px}
+.wrap{width:min(1180px,100% - 40px);margin-inline:auto;position:relative;z-index:2}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ============ drifting leaf glows ============ */
+.glow{position:absolute;border-radius:50%;filter:blur(70px);pointer-events:none;z-index:0}
+.glow--a{width:340px;height:340px;background:rgba(125,160,92,.20);top:120px;inset-inline-end:-80px;animation:drift 16s ease-in-out infinite alternate}
+.glow--b{width:260px;height:260px;background:rgba(217,164,65,.12);top:640px;inset-inline-start:-100px;animation:drift 20s ease-in-out infinite alternate-reverse}
+@keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(-40px,50px) scale(1.12)}}
+
+/* ============ header ============ */
+header{
+  position:fixed;inset-inline:0;top:0;z-index:50;
+  backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);
+  background:rgba(21,23,17,.72);border-bottom:1px solid var(--rule);
+  transition:background .3s var(--ease);
+}
+.header-in{display:flex;align-items:center;gap:18px;height:68px}
+.brand{display:flex;align-items:center;gap:11px;font-weight:700;font-size:18px;letter-spacing:-.01em}
+.brand .mark{
+  width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#0f120c;
+  background:linear-gradient(140deg,var(--sage-soft),var(--green-2) 55%,var(--green));
+  box-shadow:0 8px 20px -6px rgba(125,160,92,.65), inset 0 1px 0 rgba(255,255,255,.5);
+}
+.brand .mark svg{width:21px;height:21px}
+.brand small{display:block;font-size:10px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint)}
+nav.main{display:flex;gap:6px;margin-inline-start:auto}
+nav.main a{
+  padding:9px 16px;border-radius:999px;font-size:14px;font-weight:500;color:var(--ink-soft);
+  transition:all .25s var(--ease);
+}
+nav.main a:hover{color:var(--ink);background:rgba(255,255,255,.07)}
+nav.main a.cta{background:var(--cream);color:var(--card-ink);font-weight:600}
+nav.main a.cta:hover{background:#fff}
+
+/* language switcher */
+.lang{position:relative;margin-inline-start:10px}
+.lang-btn{
+  display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;
+  background:rgba(255,255,255,.06);border:1px solid var(--rule);color:var(--ink);
+  font-size:13.5px;font-weight:600;transition:all .25s var(--ease);
+}
+.lang-btn:hover{background:rgba(255,255,255,.11)}
+.lang-btn svg{width:15px;height:15px;color:var(--sage)}
+.lang-btn .chev{transition:transform .25s var(--ease)}
+.lang.open .chev{transform:rotate(180deg)}
+.lang-menu{
+  position:absolute;top:calc(100% + 10px);inset-inline-end:0;min-width:190px;padding:6px;
+  background:#23261f;border:1px solid rgba(255,255,255,.12);border-radius:16px;
+  box-shadow:var(--shadow-lg);opacity:0;transform:translateY(-6px) scale(.98);pointer-events:none;
+  transition:all .22s var(--ease-out);z-index:60;
+}
+.lang.open .lang-menu{opacity:1;transform:none;pointer-events:auto}
+.lang-menu button{
+  display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 12px;border:0;border-radius:10px;background:transparent;color:var(--ink-soft);
+  font-size:14px;text-align:start;transition:all .18s var(--ease);
+}
+.lang-menu button:hover{background:rgba(255,255,255,.08);color:var(--ink)}
+.lang-menu button.active{color:var(--sage);background:rgba(125,160,92,.14)}
+.lang-menu .tick{opacity:0;color:var(--green-2);font-weight:700}
+.lang-menu button.active .tick{opacity:1}
+
+/* ============ hero ============ */
+.hero{padding:158px 0 40px;position:relative}
+.hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center}
+.kicker{
+  display:inline-flex;align-items:center;gap:9px;padding:7px 14px;border-radius:999px;
+  border:1px solid rgba(184,201,154,.35);background:rgba(91,122,71,.16);
+  color:var(--sage);font-size:12px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;
+}
+.kicker .dot{width:7px;height:7px;border-radius:50%;background:var(--green-2);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(125,160,92,.55)}50%{box-shadow:0 0 0 6px rgba(125,160,92,0)}}
+h1{
+  font-size:clamp(44px,6.2vw,78px);line-height:1.02;font-weight:700;letter-spacing:-.035em;
+  margin:26px 0 22px;
+}
+h1 .grad{
+  background:linear-gradient(100deg,var(--sage-soft) 0%,var(--green-2) 55%,var(--sage) 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.lede{font-size:clamp(16px,1.6vw,19px);line-height:1.65;color:var(--ink-soft);max-width:520px;font-weight:300}
+.stats{display:flex;gap:14px;margin-top:36px;flex-wrap:wrap}
+.stat{
+  display:flex;align-items:center;gap:14px;padding:14px 20px;border-radius:18px;
+  background:rgba(255,255,255,.045);border:1px solid var(--rule);
+  backdrop-filter:blur(8px);
+}
+.stat .ic{
+  width:42px;height:42px;border-radius:13px;display:grid;place-items:center;color:var(--sage);
+  background:rgba(125,160,92,.16);border:1px solid rgba(184,201,154,.25);
+}
+.stat .ic svg{width:20px;height:20px}
+.stat dt{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);font-weight:600}
+.stat dd{font-size:17px;font-weight:600;margin-top:2px}
+.mode-line{display:flex;align-items:center;gap:9px;margin-top:26px;font-size:13.5px;color:var(--ink-faint)}
+.mode-line .live-dot{width:8px;height:8px;border-radius:50%;background:var(--green-2)}
+.mode-line.demo .live-dot{background:var(--amber)}
+
+/* ============ scan card ============ */
+.scan-card{
+  background:linear-gradient(165deg,#f7f8f3,var(--card) 60%,#e9ede0);
+  color:var(--card-ink);border-radius:var(--radius);padding:26px;
+  box-shadow:var(--shadow-lg), inset 0 1px 0 #fff;
+  position:relative;overflow:hidden;
+}
+.scan-card::before{
+  content:"";position:absolute;inset-inline:0;top:0;height:5px;
+  background:linear-gradient(90deg,var(--green),var(--green-2),var(--sage),var(--amber));
+}
+.scan-card h2{font-size:24px;font-weight:700;letter-spacing:-.02em}
+.scan-card .sub{color:var(--card-label);font-size:14px;margin-top:5px}
+.dropzone{
+  margin-top:18px;border:2px dashed rgba(35,38,31,.22);border-radius:20px;
+  padding:26px 18px;text-align:center;transition:all .25s var(--ease);background:rgba(255,255,255,.5);
+}
+.dropzone:hover,.dropzone.drag{border-color:var(--green);background:rgba(125,160,92,.10);transform:translateY(-1px)}
+.dropzone .dz-ic{
+  width:54px;height:54px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(140deg,var(--sage-soft),var(--green-2));color:#16210f;
+  box-shadow:0 10px 22px -8px rgba(91,122,71,.55);
+}
+.dropzone .dz-ic svg{width:24px;height:24px}
+.dropzone p{font-weight:600;font-size:15px}
+.dropzone small{color:var(--card-label);display:block;margin-top:4px;font-size:12.5px}
+.preview{display:none;margin-top:18px;border-radius:18px;overflow:hidden;position:relative;box-shadow:var(--shadow-md)}
+.preview.show{display:block}
+.preview img{width:100%;height:220px;object-fit:cover;display:block}
+.preview .pv-name{
+  position:absolute;inset-inline:12px;bottom:12px;display:flex;justify-content:space-between;align-items:center;
+  background:rgba(20,22,16,.72);backdrop-filter:blur(8px);color:#fff;padding:8px 14px;border-radius:12px;
+  font-size:12.5px;font-weight:500;
+}
+.preview .pv-name button{background:none;border:0;color:var(--sage);font-weight:600;font-size:12.5px}
+.pick-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.pick-btn{
+  display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;text-align:start;
+  border:1px solid rgba(35,38,31,.12);background:#fff;color:var(--card-ink);
+  transition:all .22s var(--ease);
+}
+.pick-btn:hover{transform:translateY(-2px);box-shadow:0 12px 26px -12px rgba(35,38,31,.35);border-color:rgba(91,122,71,.45)}
+.pick-btn .pic{width:40px;height:40px;flex:none;border-radius:12px;display:grid;place-items:center;background:rgba(91,122,71,.13);color:var(--green)}
+.pick-btn .pic svg{width:19px;height:19px}
+.pick-btn b{font-size:14.5px;display:block;line-height:1.25}
+.pick-btn span{font-size:12px;color:var(--card-label);display:block;margin-top:2px;line-height:1.3}
+.analyse-btn{
+  width:100%;margin-top:14px;padding:16px;border:0;border-radius:999px;
+  background:linear-gradient(135deg,var(--green-2),var(--green) 60%,#46632f);
+  color:#fff;font-size:16px;font-weight:600;letter-spacing:.01em;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  box-shadow:0 16px 32px -12px rgba(91,122,71,.7), inset 0 1px 0 rgba(255,255,255,.35);
+  transition:all .25s var(--ease);position:relative;overflow:hidden;
+}
+.analyse-btn:hover{transform:translateY(-2px);box-shadow:0 22px 40px -12px rgba(91,122,71,.8), inset 0 1px 0 rgba(255,255,255,.35)}
+.analyse-btn:active{transform:translateY(0)}
+.analyse-btn::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);
+  transform:translateX(-120%);transition:transform .7s var(--ease);
+}
+.analyse-btn:hover::after{transform:translateX(120%)}
+.analyse-btn svg{width:18px;height:18px}
+.analyse-btn[disabled]{opacity:.65;pointer-events:none}
+.scan-msg{min-height:20px;margin-top:12px;font-size:13.5px;color:#9a4a3a;font-weight:500;text-align:center}
+.scan-msg.ok{color:var(--green)}
+@keyframes shake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(3px)}30%,50%,70%{transform:translateX(-5px)}40%,60%{transform:translateX(5px)}}
+.shake{animation:shake .5s var(--ease)}
+
+/* scanning overlay */
+.scanning{display:none;margin-top:18px;text-align:center;padding:8px 0 4px}
+.scanning.on{display:block}
+.scan-leaf{width:64px;height:64px;margin:0 auto 14px;animation:sway 2.2s ease-in-out infinite;color:var(--green)}
+@keyframes sway{0%,100%{transform:rotate(-7deg) scale(1)}50%{transform:rotate(7deg) scale(1.07)}}
+.scanning p{font-weight:600;font-size:15px}
+.scanning small{color:var(--card-label);display:block;margin-top:4px}
+.scan-bar{height:8px;border-radius:99px;background:rgba(35,38,31,.1);overflow:hidden;margin-top:16px}
+.scan-bar i{display:block;height:100%;width:38%;border-radius:99px;background:linear-gradient(90deg,var(--green-2),var(--sage));animation:slide 1.4s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(290%)}}
+
+/* ============ sections ============ */
+section{padding:86px 0 10px;position:relative}
+.sec-head{max-width:680px;margin-bottom:42px}
+.sec-label{
+  display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;
+  color:var(--sage);margin-bottom:14px;
+}
+.sec-head h2{font-size:clamp(30px,4vw,44px);font-weight:700;letter-spacing:-.03em;line-height:1.12}
+.sec-head p{color:var(--ink-soft);margin-top:14px;line-height:1.65;font-size:16px;font-weight:300}
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .7s var(--ease-out),transform .7s var(--ease-out)}
+.reveal.in{opacity:1;transform:none}
+
+/* ============ result ============ */
+.result-card{
+  background:linear-gradient(165deg,#f7f8f3,var(--card) 60%,#e9ede0);color:var(--card-ink);
+  border-radius:var(--radius);padding:30px;box-shadow:var(--shadow-lg);display:none;
+}
+.result-card.show{display:block;animation:pop .55s var(--ease-out)}
+@keyframes pop{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+.result-top{display:grid;grid-template-columns:auto 1fr;gap:34px;align-items:center}
+.ring-wrap{text-align:center}
+.ring{position:relative;width:148px;height:148px}
+.ring svg{transform:rotate(-90deg)}
+.ring .ring-bg{stroke:rgba(35,38,31,.1)}
+.ring .ring-fg{stroke:url(#ringGrad);stroke-linecap:round;transition:stroke-dashoffset 1s var(--ease-out)}
+.ring .ring-num{
+  position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.ring .ring-num b{font-size:32px;font-weight:700;letter-spacing:-.02em}
+.ring .ring-num span{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--card-label);font-weight:600}
+.ring-wrap .agree-txt{margin-top:10px;font-size:13px;font-weight:600;color:var(--green)}
+.verdict .v-label{font-size:11.5px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--card-label)}
+.verdict h3{font-size:clamp(28px,3.6vw,42px);font-weight:700;letter-spacing:-.025em;margin:8px 0 6px;line-height:1.1}
+.verdict .plant{font-size:17px;color:var(--green);font-weight:600}
+.verdict .cached{display:inline-block;margin-top:10px;font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:99px;background:rgba(91,122,71,.13);color:var(--green)}
+.sev-row{display:flex;align-items:center;gap:12px;margin-top:16px;font-size:14px}
+.sev-meter{display:flex;gap:5px}
+.sev-meter i{width:34px;height:9px;border-radius:99px;background:rgba(35,38,31,.12)}
+.sev-meter i.on-1{background:var(--green-2)}
+.sev-meter i.on-2{background:var(--amber)}
+.sev-meter i.on-3{background:var(--coral)}
+.sev-txt{font-weight:600}
+.cause-box{margin-top:18px;padding:18px 20px;border-radius:18px;background:rgba(91,122,71,.09);border:1px solid rgba(91,122,71,.18);font-size:15px;line-height:1.65}
+.cause-box b{display:block;font-size:11.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--green);margin-bottom:7px}
+.warn-box{
+  display:none;margin-top:16px;padding:15px 18px;border-radius:16px;font-size:14px;line-height:1.6;
+  background:rgba(217,164,65,.16);border:1px solid rgba(217,164,65,.45);color:#7a5410;
+}
+.warn-box.show{display:block}
+.treat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}
+.treat{
+  border-radius:20px;padding:20px;background:#fff;border:1px solid rgba(35,38,31,.08);
+  box-shadow:0 10px 26px -16px rgba(35,38,31,.25);
+}
+.treat h4{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-bottom:12px}
+.treat h4 .tic{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;flex:none}
+.treat h4 .tic svg{width:16px;height:16px}
+.treat--organic h4{color:var(--green)} .treat--organic .tic{background:rgba(125,160,92,.16);color:var(--green)}
+.treat--chemical h4{color:#8a6d1d} .treat--chemical .tic{background:rgba(217,164,65,.18);color:#8a6d1d}
+.treat--prevention h4{color:#4c6a8a} .treat--prevention .tic{background:rgba(76,106,138,.14);color:#4c6a8a}
+.treat ul{list-style:none}
+.treat li{font-size:14px;line-height:1.55;padding:7px 0 7px 20px;position:relative;color:#3c4036}
+.treat li::before{content:"";position:absolute;inset-inline-start:2px;top:14px;width:7px;height:7px;border-radius:50%;background:var(--green-2)}
+.treat--chemical li::before{background:var(--amber)}
+.treat--prevention li::before{background:#7ba3c7}
+.treat li + li{border-top:1px dashed rgba(35,38,31,.08)}
+.disclaimer{margin-top:20px;font-size:12.5px;color:var(--card-label);text-align:center}
+
+/* votes */
+.votes-title{font-size:13px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint);margin:34px 0 14px}
+.votes{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.vote{
+  padding:16px;border-radius:18px;background:rgba(255,255,255,.045);border:1px solid var(--rule);
+  transition:transform .25s var(--ease);
+}
+.vote:hover{transform:translateY(-3px)}
+.vote .v-name{font-weight:600;font-size:14px}
+.vote .v-answer{font-size:13px;color:var(--ink-soft);margin-top:5px;line-height:1.45;min-height:38px}
+.vote .v-status{
+  display:inline-flex;margin-top:10px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  padding:4px 10px;border-radius:99px;
+}
+.vote.agree{border-color:rgba(125,160,92,.5);background:rgba(125,160,92,.10)}
+.vote.agree .v-status{background:rgba(125,160,92,.22);color:var(--sage)}
+.vote.diff .v-status{background:rgba(217,164,65,.16);color:var(--amber)}
+.vote.skip{opacity:.55}
+.vote.skip .v-status{background:rgba(255,255,255,.08);color:var(--ink-faint)}
+
+/* problem map */
+.map-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:38px}
+.map-head h3{font-size:15px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--sage)}
+.map-ctl{margin-inline-start:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chip{
+  padding:8px 15px;border-radius:999px;border:1px solid var(--rule);background:rgba(255,255,255,.05);
+  color:var(--ink-soft);font-size:13px;font-weight:600;transition:all .22s var(--ease);
+}
+.chip:hover{color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--green-2);border-color:var(--green-2);color:#101208}
+.map-tip{font-size:12.5px;color:var(--ink-faint)}
+.map-stage{
+  margin-top:16px;border-radius:22px;overflow:hidden;position:relative;background:#0c0e09;
+  border:1px solid var(--rule);box-shadow:var(--shadow-md);
+}
+.map-zoom{transition:transform .6s var(--ease-out);transform-origin:50% 50%}
+.map-zoom img{display:block;width:100%;height:auto;max-height:560px;object-fit:contain;background:#0c0e09}
+.map-box{
+  position:absolute;border:2px solid var(--c,#7da05c);border-radius:10px;background:transparent;
+  padding:0;transition:all .25s var(--ease);z-index:3;
+}
+.map-box::before{content:"";position:absolute;inset:-2px;border-radius:10px;background:var(--c,#7da05c);opacity:.14;transition:opacity .25s}
+.map-box b{
+  position:absolute;top:-11px;inset-inline-start:-11px;width:23px;height:23px;border-radius:50%;
+  background:var(--c,#7da05c);color:#101208;font-size:12px;display:grid;place-items:center;font-weight:700;
+  box-shadow:0 4px 10px rgba(0,0,0,.4);
+}
+.map-box:hover,.map-box.active{transform:scale(1.03)}
+.map-box.active::before{opacity:.3}
+.map-box.active{box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 35%,transparent)}
+.heat{position:absolute;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .4s;z-index:2;filter:blur(2px)}
+.map-stage.heated .heat{opacity:.85}
+.map-sum{margin-top:14px;color:var(--ink-soft);font-size:14.5px;line-height:1.6}
+.map-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.finding{
+  width:100%;display:flex;gap:13px;align-items:flex-start;text-align:start;padding:14px 16px;border-radius:16px;
+  background:rgba(255,255,255,.045);border:1px solid var(--rule);color:var(--ink);transition:all .22s var(--ease);
+}
+.finding:hover,.finding.active{border-color:rgba(184,201,154,.45);background:rgba(125,160,92,.10)}
+.finding .f-num{
+  width:26px;height:26px;flex:none;border-radius:50%;display:grid;place-items:center;
+  font-size:12.5px;font-weight:700;color:#101208;background:var(--c,#7da05c);
+}
+.finding strong{display:block;font-size:14.5px}
+.finding em{font-style:normal;font-size:12.5px;color:var(--ink-faint);display:block;margin-top:2px}
+.finding .f-note{font-size:13px;color:var(--ink-soft);line-height:1.5;margin-top:5px}
+.map-note{min-height:20px;margin-top:10px;font-size:13.5px;color:var(--sage);text-align:center}
+.insects{margin-top:26px}
+.insects h4{font-size:13px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint);margin-bottom:12px}
+.insect-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.insect{
+  padding:18px;border-radius:18px;background:rgba(217,164,65,.08);border:1px solid rgba(217,164,65,.3);
+}
+.insect strong{font-size:15px}
+.insect .sure{float:inline-end;font-size:11.5px;font-weight:700;background:rgba(217,164,65,.2);color:var(--amber);padding:3px 9px;border-radius:99px}
+.insect p{font-size:13.5px;color:var(--ink-soft);line-height:1.6;margin-top:8px}
+.insect p b{color:var(--amber)}
+.no-result{
+  text-align:center;padding:44px 24px;border-radius:var(--radius);border:1.5px dashed rgba(255,255,255,.16);
+  color:var(--ink-faint);font-size:15px;line-height:1.7;
+}
+.no-result svg{width:44px;height:44px;margin-bottom:14px;color:rgba(184,201,154,.5)}
+
+/* ============ voters ============ */
+.voter-rows{display:flex;flex-direction:column;gap:12px}
+.voter-row{
+  display:grid;grid-template-columns:1fr 190px 52px;gap:18px;align-items:center;
+  padding:20px 22px;border-radius:20px;background:rgba(255,255,255,.04);border:1px solid var(--rule);
+  transition:all .25s var(--ease);
+}
+.voter-row:hover{background:rgba(255,255,255,.07);transform:translateX(4px)}
+[dir="rtl"] .voter-row:hover{transform:translateX(-4px)}
+.voter-row b{font-size:16px}
+.voter-row span{display:block;font-size:13.5px;color:var(--ink-soft);margin-top:3px;line-height:1.5}
+.voter-bar{height:10px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
+.voter-bar i{
+  display:block;height:100%;border-radius:99px;width:0;
+  background:linear-gradient(90deg,var(--green),var(--green-2),var(--sage));
+  transition:width 1s var(--ease-out);
+}
+.voter-w{font-size:19px;font-weight:700;text-align:end;color:var(--sage)}
+.voters-note{margin-top:20px;font-size:14px;color:var(--ink-faint);line-height:1.7;max-width:760px}
+
+/* ============ steps ============ */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.step{
+  padding:26px 24px;border-radius:22px;background:rgba(255,255,255,.04);border:1px solid var(--rule);
+  transition:all .3s var(--ease);position:relative;overflow:hidden;
+}
+.step:hover{transform:translateY(-5px);background:rgba(255,255,255,.07);border-color:rgba(184,201,154,.35)}
+.step .num{
+  font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1;
+  color:transparent;-webkit-text-stroke:1.5px rgba(184,201,154,.55);
+}
+.step h3{font-size:18px;font-weight:600;margin:14px 0 8px;letter-spacing:-.01em}
+.step p{font-size:14px;color:var(--ink-soft);line-height:1.65;font-weight:300}
+
+/* ============ roadmap ============ */
+.phases{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.phase{
+  padding:28px 24px;border-radius:22px;position:relative;overflow:hidden;
+  background:linear-gradient(165deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
+  border:1px solid var(--rule);transition:all .3s var(--ease);
+}
+.phase:hover{transform:translateY(-5px);border-color:rgba(184,201,154,.4)}
+.phase .tag{
+  display:inline-block;font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;
+  padding:5px 12px;border-radius:99px;margin-bottom:16px;
+  background:rgba(125,160,92,.18);color:var(--sage);border:1px solid rgba(184,201,154,.3);
+}
+.phase.now .tag{background:var(--green-2);color:#101208;border-color:transparent}
+.phase h3{font-size:20px;font-weight:700;letter-spacing:-.015em;margin-bottom:10px}
+.phase p{font-size:14px;color:var(--ink-soft);line-height:1.7;font-weight:300}
+
+/* ============ team ============ */
+.team-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.member{
+  text-align:center;padding:24px 10px 20px;border-radius:20px;
+  background:rgba(255,255,255,.04);border:1px solid var(--rule);transition:all .3s var(--ease);
+}
+.member:hover{transform:translateY(-5px);background:rgba(125,160,92,.12);border-color:rgba(184,201,154,.4)}
+.member .avatar{
+  width:58px;height:58px;margin:0 auto 13px;border-radius:50%;display:grid;place-items:center;
+  font-size:22px;font-weight:700;color:#101208;
+  background:linear-gradient(140deg,var(--sage-soft),var(--green-2));
+  box-shadow:0 10px 22px -8px rgba(125,160,92,.6);
+}
+.member b{font-size:15px;display:block}
+.member span{font-size:11.5px;color:var(--ink-faint);display:block;margin-top:4px;letter-spacing:.06em;text-transform:uppercase}
+
+/* ============ footer ============ */
+footer{margin-top:110px;border-top:1px solid var(--rule);background:rgba(20,22,16,.6);padding:64px 0 34px;position:relative;z-index:2}
+.foot-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:36px}
+.foot-grid h3{font-size:13px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--sage);margin-bottom:14px}
+.foot-grid p{font-size:13.5px;color:var(--ink-soft);line-height:1.7;font-weight:300}
+.foot-brand{display:flex;align-items:center;gap:11px;font-weight:700;font-size:18px;margin-bottom:16px}
+.foot-brand .mark{
+  width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:#0f120c;
+  background:linear-gradient(140deg,var(--sage-soft),var(--green-2) 55%,var(--green));
+}
+.foot-brand .mark svg{width:19px;height:19px}
+.copyright{
+  margin-top:44px;padding-top:22px;border-top:1px solid var(--rule);
+  display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  font-size:12.5px;color:var(--ink-faint);
+}
+
+/* scan-another floating action */
+.again-btn{
+  display:none;margin:26px auto 0;padding:13px 26px;border-radius:999px;border:1px solid rgba(184,201,154,.4);
+  background:rgba(125,160,92,.14);color:var(--sage);font-weight:600;font-size:14px;transition:all .25s var(--ease);
+}
+.again-btn.show{display:block}
+.again-btn:hover{background:rgba(125,160,92,.26);transform:translateY(-2px)}
+
+/* ============ responsive ============ */
+@media (max-width:1020px){
+  .hero-grid{grid-template-columns:1fr;gap:44px}
+  .steps,.phases{grid-template-columns:1fr 1fr}
+  .team-grid{grid-template-columns:repeat(3,1fr)}
+  .votes{grid-template-columns:repeat(2,1fr)}
+  .foot-grid{grid-template-columns:1fr 1fr}
+}
+@media (max-width:680px){
+  nav.main a:not(.cta){display:none}
+  .hero{padding-top:120px}
+  .result-top{grid-template-columns:1fr;justify-items:center;text-align:center}
+  .sev-row{justify-content:center}
+  .treat-grid{grid-template-columns:1fr}
+  .steps,.phases,.map-cols{grid-template-columns:1fr}
+  .team-grid{grid-template-columns:repeat(2,1fr)}
+  .voter-row{grid-template-columns:1fr 44px}
+  .voter-bar{display:none}
+  .votes{grid-template-columns:1fr}
+  section{padding-top:64px}
+  .brand small{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+<div class="glow glow--a" aria-hidden="true"></div>
+<div class="glow glow--b" aria-hidden="true"></div>
+
+<!-- ================= HEADER ================= -->
+<header>
+  <div class="wrap header-in">
+    <a class="brand" href="#top" aria-label="Sylva Leaf — home">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8"/><path d="M12 13c0-3.6 2.6-6.4 6-6.4.3 4-2.2 6.9-6 6.4Z"/><path d="M12 15.5c-.1-3.1-2.3-5.4-5.3-5.4-.3 3.4 1.9 5.7 5.3 5.4Z"/></svg>
+      </span>
+      <span>Sylva Leaf<small data-i18n="brand_sub">Plant health guide</small></span>
+    </a>
+    <nav class="main" aria-label="Primary">
+      <a href="#how" data-i18n="nav_guide">Guide</a>
+      <a href="#voters" data-i18n="nav_voters">Voters</a>
+      <a href="#roadmap" data-i18n="nav_roadmap">Roadmap</a>
+      <a href="#scan" class="cta" data-i18n="nav_scan">Scan</a>
+    </nav>
+    <div class="lang" id="langBox">
+      <button class="lang-btn" id="langBtn" aria-haspopup="listbox" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.9 5.7 3.9 9S14.5 18.4 12 21c-2.5-2.6-3.9-5.7-3.9-9S9.5 5.6 12 3Z"/></svg>
+        <span id="langCurrent">English</span>
+        <svg class="chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="lang-menu" id="langMenu" role="listbox" aria-label="Language"></div>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ================= HERO ================= -->
+  <div class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="kicker"><span class="dot"></span><span data-i18n="hero_kicker">Plant disease detection</span></span>
+        <h1><span data-i18n="hero_title_1">Hold up a leaf,</span><br><span class="grad" data-i18n="hero_title_2">meet five minds</span></h1>
+        <p class="lede" data-i18n="hero_lede">Photograph any plant or crop. Five AI models vote on what is wrong and show you how much they agree.</p>
+        <div class="stats">
+          <dl class="stat">
+            <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></span>
+            <div><dt data-i18n="stat_models_label">AI models voting</dt><dd data-i18n="stat_models">5 models</dd></div>
+          </dl>
+          <dl class="stat">
+            <span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/><circle cx="12" cy="12" r="3.2"/></svg></span>
+            <div><dt data-i18n="stat_diseases_label">Diseases and pests</dt><dd data-i18n="stat_diseases">288 mapped</dd></div>
+          </dl>
+        </div>
+        <p class="mode-line" id="modeLine"><span class="live-dot"></span><span id="modeText">Live mode</span></p>
+      </div>
+
+      <!-- scan card -->
+      <div class="scan-card" id="scan">
+        <h2 data-i18n="scan_title">Scan a plant</h2>
+        <p class="sub" data-i18n="scan_sub">One leaf, filling the frame, in daylight.</p>
+
+        <div class="dropzone" id="drop" tabindex="0" role="button" aria-label="Upload a photo">
+          <span class="dz-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.4"/><path d="M8.5 5 10 2.8h4L15.5 5"/></svg></span>
+          <p data-i18n="drop_hint">Drop a leaf photo here, or tap to choose</p>
+          <small data-i18n="drop_sub">JPG, PNG or WebP · up to 8 MB</small>
+        </div>
+
+        <div class="preview" id="preview">
+          <img id="previewImg" alt="Your plant photo">
+          <div class="pv-name"><span id="previewName"></span><button type="button" id="previewClear" data-i18n="remove">Remove</button></div>
+        </div>
+
+        <div class="pick-row">
+          <button type="button" class="pick-btn" id="camBtn">
+            <span class="pic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-7"/><path d="M12 14c0-3.3 2.4-6 5.5-6 .3 3.6-2.2 6.4-5.5 6Z"/><path d="M12 16c-.1-2.9-2.2-5.2-4.9-5.2C6.8 13.7 9 16 12 16Z"/></svg></span>
+            <span><b data-i18n="camera_title">Take a photo</b><span data-i18n="camera_sub">Open your camera</span></span>
+          </button>
+          <button type="button" class="pick-btn" id="galBtn">
+            <span class="pic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 18 5.5-5 3.5 3 3-2.5L20 18"/></svg></span>
+            <span><b data-i18n="gallery_title">Choose a photo</b><span data-i18n="gallery_sub">From your gallery</span></span>
+          </button>
+        </div>
+
+        <button type="button" class="analyse-btn" id="analyseBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.6-4.6"/></svg>
+          <span data-i18n="analyse">Analyse photo</span>
+        </button>
+
+        <div class="scanning" id="scanning" aria-live="polite">
+          <svg class="scan-leaf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8"/><path d="M12 13c0-3.6 2.6-6.4 6-6.4.3 4-2.2 6.9-6 6.4Z"/><path d="M12 15.5c-.1-3.1-2.3-5.4-5.3-5.4-.3 3.4 1.9 5.7 5.3 5.4Z"/></svg>
+          <p id="scanStatus">Reading your leaf with five AI models…</p>
+          <small data-i18n="reading_sub">This can take up to 40 seconds.</small>
+          <div class="scan-bar"><i></i></div>
+        </div>
+
+        <p class="scan-msg" id="scanMsg" role="alert"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= RESULT ================= -->
+  <section id="result" class="wrap" style="padding-top:30px">
+    <div class="sec-head reveal">
+      <span class="sec-label" data-i18n="result_label">Result</span>
+      <h2 data-i18n="result_title">Your result</h2>
+    </div>
+    <div class="no-result reveal" id="noResult">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8"/><path d="M12 13c0-3.6 2.6-6.4 6-6.4.3 4-2.2 6.9-6 6.4Z"/><path d="M12 15.5c-.1-3.1-2.3-5.4-5.3-5.4-.3 3.4 1.9 5.7 5.3 5.4Z"/></svg>
+      <p data-i18n="no_result">No scan yet. Take or choose a photo of a leaf above and the five models will read it together.</p>
+    </div>
+
+    <div class="result-card" id="resultCard">
+      <div class="result-top">
+        <div class="ring-wrap">
+          <div class="ring">
+            <svg width="148" height="148" viewBox="0 0 148 148">
+              <defs>
+                <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#7da05c"/><stop offset="100%" stop-color="#5b7a47"/>
+                </linearGradient>
+              </defs>
+              <circle class="ring-bg" cx="74" cy="74" r="64" fill="none" stroke-width="11"/>
+              <circle class="ring-fg" id="ringFg" cx="74" cy="74" r="64" fill="none" stroke-width="11" stroke-dasharray="402.1" stroke-dashoffset="402.1"/>
+            </svg>
+            <div class="ring-num"><b id="ringNum">0%</b><span data-i18n="agreement_word">agreement</span></div>
+          </div>
+          <p class="agree-txt" id="agreeTxt"></p>
+        </div>
+        <div class="verdict">
+          <p class="v-label" data-i18n="verdict_label">The models say</p>
+          <h3 id="vDisease">—</h3>
+          <p class="plant" id="vPlant">—</p>
+          <span class="cached" id="vCached" style="display:none" data-i18n="cached">Seen before · instant result</span>
+          <div class="sev-row">
+            <div class="sev-meter" id="sevMeter" aria-hidden="true"><i></i><i></i><i></i></div>
+            <span><span data-i18n="severity_word">Severity</span>: <span class="sev-txt" id="sevTxt">—</span></span>
+          </div>
+          <div class="cause-box" id="causeBox" style="display:none">
+            <b data-i18n="cause_label">Likely cause</b>
+            <span id="causeTxt"></span>
+          </div>
+          <div class="warn-box" id="warnBox"></div>
+        </div>
+      </div>
+
+      <div class="treat-grid" id="treatGrid">
+        <div class="treat treat--organic">
+          <h4><span class="tic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8"/><path d="M12 13c0-3.6 2.6-6.4 6-6.4.3 4-2.2 6.9-6 6.4Z"/></svg></span><span data-i18n="organic">Organic treatments</span></h4>
+          <ul id="organicList"></ul>
+        </div>
+        <div class="treat treat--chemical">
+          <h4><span class="tic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6.3L4.8 18a2.4 2.4 0 0 0 2.1 3.5h10.2A2.4 2.4 0 0 0 19.2 18L14 9.3V3"/><path d="M7.5 14.5h9"/></svg></span><span data-i18n="chemical">Chemical treatments</span></h4>
+          <ul id="chemicalList"></ul>
+        </div>
+        <div class="treat treat--prevention">
+          <h4><span class="tic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 5.8v5.4c0 4.6 3 8 7 9.8 4-1.8 7-5.2 7-9.8V5.8L12 3Z"/><path d="m9 11.8 2.2 2.2L15.5 9.5"/></svg></span><span data-i18n="prevention">Prevention</span></h4>
+          <ul id="preventionList"></ul>
+        </div>
+      </div>
+      <p class="disclaimer" data-i18n="disclaimer">AI suggestion — confirm with an agriculture expert.</p>
+    </div>
+
+    <button type="button" class="again-btn" id="againBtn" data-i18n="scan_another">Scan another photo</button>
+
+    <!-- votes -->
+    <div id="votesBlock" style="display:none">
+      <p class="votes-title" data-i18n="votes_title">How the five models voted</p>
+      <div class="votes" id="votes"></div>
+    </div>
+
+    <!-- problem map -->
+    <div id="mapBlock" style="display:none">
+      <div class="map-head">
+        <h3 data-i18n="problem_map">Problem map</h3>
+        <div class="map-ctl">
+          <button type="button" class="chip" id="heatBtn" aria-pressed="true" data-i18n="heatmap">Heat map</button>
+          <button type="button" class="chip" id="zoomReset" data-i18n="reset_zoom">Reset zoom</button>
+          <span class="map-tip" data-i18n="tap_zoom">Tap a box to zoom in</span>
+        </div>
+      </div>
+      <div class="map-stage heated" id="mapStage">
+        <div class="map-zoom" id="mapZoom">
+          <img id="mapImg" alt="Plant photo with marked problem areas">
+          <div id="heatLayer"></div>
+          <div id="boxLayer"></div>
+        </div>
+      </div>
+      <p class="map-sum" id="mapSum"></p>
+      <div class="map-cols" id="mapList"></div>
+      <p class="map-note" id="mapNote" aria-live="polite"></p>
+      <div class="insects" id="insectsBlock" style="display:none">
+        <h4 id="insectsTitle"></h4>
+        <div class="insect-grid" id="insectGrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= VOTERS ================= -->
+  <section id="voters" class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label" data-i18n="voters_label">The voters</span>
+      <h2 data-i18n="voters_title">Who gets a vote</h2>
+      <p data-i18n="voters_lede">Five AI models read every photo at the same time. Specialists count for more, and a model that fails is skipped so the others still decide.</p>
+    </div>
+    <div class="voter-rows reveal" id="voterRows"></div>
+    <p class="voters-note reveal" data-i18n="voters_note">Names like “Early Blight” and “Alternaria leaf spot” are matched, so they count as one answer. The score is the weight behind the winning disease divided by the total weight of the models that answered.</p>
+  </section>
+
+  <!-- ================= HOW IT WORKS ================= -->
+  <section id="how" class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label" data-i18n="how_label">Guide</span>
+      <h2 data-i18n="how_title">How a leaf is read</h2>
+      <p data-i18n="how_lede">From one photo to a clear answer, in six steps. The guide always shows how sure it is.</p>
+    </div>
+    <div class="steps reveal" id="steps"></div>
+  </section>
+
+  <!-- ================= ROADMAP ================= -->
+  <section id="roadmap" class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label" data-i18n="road_label">Roadmap</span>
+      <h2 data-i18n="road_title">Where this is going</h2>
+      <p data-i18n="road_lede">Our vision: early, honest plant-health advice for anyone with a phone, always with a reminder to confirm with an expert.</p>
+    </div>
+    <div class="phases reveal" id="phases"></div>
+  </section>
+
+  <!-- ================= TEAM ================= -->
+  <section id="team" class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label" data-i18n="team_label">Team</span>
+      <h2 data-i18n="team_title">Meet the team</h2>
+      <p data-i18n="team_lede">First-year students, JIT, Bangalore.</p>
+    </div>
+    <div class="team-grid reveal" id="teamGrid"></div>
+  </section>
+</main>
+
+<!-- ================= FOOTER ================= -->
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <div class="foot-brand">
+          <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8"/><path d="M12 13c0-3.6 2.6-6.4 6-6.4.3 4-2.2 6.9-6 6.4Z"/><path d="M12 15.5c-.1-3.1-2.3-5.4-5.3-5.4-.3 3.4 1.9 5.7 5.3 5.4Z"/></svg></span>
+          Sylva Leaf
+        </div>
+        <p data-i18n="footer_about">Created on behalf of students of JIT, Bangalore for the IDT (Innovation and Design Thinking Lab) first-year project. Developed by Shyam, Tilak, Sindhoor, Sanjana, Spandana and Srinidhi, first-year students of JIT, Bangalore.</p>
+      </div>
+      <div>
+        <h3 data-i18n="help_t">Help</h3>
+        <p data-i18n="help">For a good scan, use daylight, one leaf filling the frame, and a steady hand. “X of 5 AIs agree” shows how many models gave the same answer. “Skipped” means that model could not answer this time.</p>
+      </div>
+      <div>
+        <h3 data-i18n="support_t">Support</h3>
+        <p data-i18n="support">If a scan fails, check your connection and try again. The server can take up to a minute to wake up after being idle. Ask the project team if it keeps failing.</p>
+      </div>
+      <div>
+        <h3 data-i18n="rules_t">Rules and rights</h3>
+        <p data-i18n="rules">AI suggestion — confirm with an agriculture expert. Photos are sent to third-party AI services (Kindwise, Google Gemini, xAI Grok and OpenRouter models) for analysis, so avoid private photos. An academic project.</p>
+      </div>
+    </div>
+    <div class="copyright">
+      <span data-i18n="team_note">IDT · First-year project · Plant Disease Detection AI</span>
+      <span data-i18n="copyright">© 2026 Shyam, Tilak, Sindhoor, Sanjana, Spandana and Srinidhi. All rights reserved.</span>
+    </div>
+  </div>
+</footer>
+
+<input type="file" id="fileGal" accept="image/*" class="sr-only" aria-hidden="true" tabindex="-1">
+<input type="file" id="fileCam" accept="image/*" capture="environment" class="sr-only" aria-hidden="true" tabindex="-1">
+
+<script>
+"use strict";
+/* =====================================================================
+   Sylva Leaf frontend
+   Backend: POST {API_URL}/scan with multipart field "image".
+   API_URL: ?api=... override (empty string = demo mode), else localhost.
+===================================================================== */
+const $  = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const params = new URLSearchParams(location.search);
+const API_URL = (params.has("api") ? params.get("api") : "http://localhost:5000").replace(/\/$/,"");
+const DEMO = !API_URL;
+
+const VOTERS = [
+  {id:"crop",   name:"Crop.health",  w:.25},
+  {id:"health", name:"Plant health", w:.20},
+  {id:"gem",    name:"Gemini Flash", w:.20},
+  {id:"grok",   name:"Grok 4.7",     w:.20},
+  {id:"router", name:"Free AI pool", w:.15}
+];
+const ALIASES = {
+  "early blight":  ["early blight","alternaria","alternaria leaf spot","alternaria solani"],
+  "late blight":   ["late blight","phytophthora","phytophthora infestans"],
+  "powdery mildew":["powdery mildew","oidium"],
+  "leaf mold":     ["leaf mold","leaf mould","passalora","cladosporium"],
+  "septoria leaf spot":["septoria"],
+  "bacterial spot":["bacterial spot","xanthomonas"],
+  "healthy":       ["healthy","no disease","no visible disease"]
+};
+const canon = s => {
+  const t = String(s||"").toLowerCase().replace(/^(tomato|potato|apple|corn|maize|grape|pepper|bell pepper|cherry|peach|strawberry|squash|soybean|orange|blueberry|raspberry)\s*[-:_ ]*/,"").trim();
+  for (const k in ALIASES) if (ALIASES[k].some(a => t.includes(a))) return k;
+  return t;
+};
+
+/* ---------------- i18n ---------------- */
+const LANGS = [
+  {code:"en", name:"English",    dir:"ltr"},
+  {code:"hi", name:"हिन्दी",      dir:"ltr"},
+  {code:"es", name:"Español",    dir:"ltr"},
+  {code:"fr", name:"Français",   dir:"ltr"},
+  {code:"de", name:"Deutsch",    dir:"ltr"},
+  {code:"pt", name:"Português",  dir:"ltr"},
+  {code:"zh", name:"简体中文",   dir:"ltr"},
+  {code:"ar", name:"العربية",    dir:"rtl"}
+];
+const I18N = {
+en:{doc_title:"Sylva Leaf — Plant disease detection",brand_sub:"Plant health guide",nav_guide:"Guide",nav_voters:"Voters",nav_roadmap:"Roadmap",nav_scan:"Scan",hero_kicker:"Plant disease detection",hero_title_1:"Hold up a leaf,",hero_title_2:"meet five minds",hero_lede:"Photograph any plant or crop. Five AI models vote on what is wrong and show you how much they agree.",stat_models_label:"AI models voting",stat_models:"5 models",stat_diseases_label:"Diseases and pests",stat_diseases:"288 mapped",mode_live:"Live mode — connected to the backend",mode_demo:"Demo mode: results are simulated until the backend is connected.",scan_title:"Scan a plant",scan_sub:"One leaf, filling the frame, in daylight.",drop_hint:"Drop a leaf photo here, or tap to choose",drop_sub:"JPG, PNG or WebP · up to 8 MB",remove:"Remove",camera_title:"Take a photo",camera_sub:"Open your camera",gallery_title:"Choose a photo",gallery_sub:"From your gallery",analyse:"Analyse photo",reading_sub:"This can take up to 40 seconds.",reading_1:"Reading your leaf with five AI models…",reading_2:"Checking each model’s answer…",reading_3:"Comparing the votes…",reading_4:"Preparing your result…",result_label:"Result",result_title:"Your result",no_result:"No scan yet. Take or choose a photo of a leaf above and the five models will read it together.",agreement_word:"agreement",verdict_label:"The models say",cached:"Seen before · instant result",severity_word:"Severity",cause_label:"Likely cause",organic:"Organic treatments",chemical:"Chemical treatments",prevention:"Prevention",disclaimer:"AI suggestion — confirm with an agriculture expert.",scan_another:"Scan another photo",votes_title:"How the five models voted",problem_map:"Problem map",heatmap:"Heat map",reset_zoom:"Reset zoom",tap_zoom:"Tap a box to zoom in",agree_of:"{a} of {n} AIs agree",uncertain_warn:"Only {pct}% agreement across the models that answered. Please retake the photo in daylight with one leaf filling the frame, or consult an expert.",skipped:"Skipped",agrees:"Agrees",differs:"Differs",unknown_plant:"Unknown plant",sev_low:"Low",sev_moderate:"Moderate",sev_high:"High",sev_unknown:"Unknown",kind_insect:"Insect",kind_disease:"Disease",kind_damage:"Damage",kind_deficiency:"Deficiency",no_map:"No problem area was marked on this photo.",approximate:"The marked areas are approximate.",insects:"Insects spotted",example:"example",sure_word:"sure",what_to_do:"What to do",zoom_to:"Zoom to",err_type:"Choose a photo (JPG, PNG or WebP) under 8 MB.",err_read:"No photo selected. Take a photo or choose one from your gallery.",err_server:"The server answered with status",err_timeout:"The scan took too long.",err_generic:"Something went wrong while scanning.",err_retry:"If it keeps happening, check your connection and try again.",voters_label:"The voters",voters_title:"Who gets a vote",voters_lede:"Five AI models read every photo at the same time. Specialists count for more, and a model that fails is skipped so the others still decide.",voters_note:"Names like “Early Blight” and “Alternaria leaf spot” are matched, so they count as one answer. The score is the weight behind the winning disease divided by the total weight of the models that answered.",role_crop:"Crop disease specialist: 288 diseases and pests on 23 edible crops",role_health:"Plant health specialist: a second disease expert from Kindwise",role_gem:"General vision AI: also explains cause, treatment and prevention",role_grok:"General vision AI from xAI, a different model family",role_router:"Free vision models that switch automatically if one is busy",how_label:"Guide",how_title:"How a leaf is read",how_lede:"From one photo to a clear answer, in six steps. The guide always shows how sure it is.",steps:[["Capture the leaf","Open the camera on your phone or upload a photo. Fill the frame with one leaf in daylight and show the spots, curls or mould clearly."],["Name the plant","The guide works out which plant it is looking at first, because the same spots mean different things on a tomato and on a potato."],["Five models vote","Crop.health, a plant-health specialist, Gemini, Grok and a pool of free vision models read the photo at the same time. A model that fails is skipped and the rest still vote."],["See the agreement","You get a count such as “4 of 5 AIs agree: Early Blight”, not one overconfident percentage. Below 50% agreement, the guide asks you to retake the photo or consult an expert."],["Treat it","Every result lists the likely cause, the severity, and both organic and chemical treatments."],["Prevent the next one","Spacing, watering and crop-rotation advice comes with each diagnosis."]],road_label:"Roadmap",road_title:"Where this is going",road_lede:"Our vision: early, honest plant-health advice for anyone with a phone, always with a reminder to confirm with an expert.",phase_now:"Now",phases:[["Phase 1","Phase 1: the web app","Photo in, five AI voters, an agreement score, and cause, treatments and prevention out. A live demo that opens on any phone."],["Next","Test and tune","Try 10 to 15 real labelled photos, and about 50 to report a true accuracy figure, then adjust the voter weights. Optionally add a plant-species check first, and more specialist sources such as Agrio and Roboflow detectors."],["Later","Phase 2: our own model","A MobileNet or YOLOv8 model trained on PlantVillage and PlantDoc using Google Colab’s free GPU, running on a Raspberry Pi with an infrared or thermal camera, to go beyond what a phone camera sees. A treatment knowledge base on the device as well."]],team_label:"Team",team_title:"Meet the team",team_lede:"First-year students, JIT, Bangalore.",team_role:"Student · JIT",footer_about:"Created on behalf of students of JIT, Bangalore for the IDT (Innovation and Design Thinking Lab) first-year project. Developed by Shyam, Tilak, Sindhoor, Sanjana, Spandana and Srinidhi, first-year students of JIT, Bangalore.",help_t:"Help",help:"For a good scan, use daylight, one leaf filling the frame, and a steady hand. “X of 5 AIs agree” shows how many models gave the same answer. “Skipped” means that model could not answer this time.",support_t:"Support",support:"If a scan fails, check your connection and try again. The server can take up to a minute to wake up after being idle. Ask the project team if it keeps failing.",rules_t:"Rules and rights",rules:"AI suggestion — confirm with an agriculture expert. Photos are sent to third-party AI services (Kindwise, Google Gemini, xAI Grok and OpenRouter models) for analysis, so avoid private photos. An academic project.",team_note:"IDT · First-year project · Plant Disease Detection AI",copyright:"© 2026 Shyam, Tilak, Sindhoor, Sanjana, Spandana and Srinidhi. All rights reserved."},
+hi:{doc_title:"Sylva Leaf — पौधों के रोग की पहचान",brand_sub:"पौध स्वास्थ्य मार्गदर्शक",nav_guide:"मार्गदर्शक",nav_voters:"मतदाता",nav_roadmap:"योजना",nav_scan:"स्कैन",hero_kicker:"पौध रोग पहचान",hero_title_1:"एक पत्ता दिखाइए,",hero_title_2:"पाँच मन मिलाइए",hero_lede:"किसी भी पौधे या फसल की तस्वीर खींचिए। पाँच AI मॉडल मतदान करके बताते हैं कि दिक्कत क्या है और वे कितना सहमत हैं।",stat_models_label:"मतदान करने वाले AI मॉडल",stat_models:"5 मॉडल",stat_diseases_label:"रोग और कीट",stat_diseases:"288 दर्ज",mode_live:"लाइव मोड — बैकएंड से जुड़ा है",mode_demo:"डेमो मोड: बैकएंड जुड़ने तक परिणाम नकली दिखाए जाते हैं।",scan_title:"पौधा स्कैन करें",scan_sub:"दिन की रोशनी में, एक पत्ता पूरा फ्रेम भरकर।",drop_hint:"पत्ते की फोटो यहाँ छोड़िए, या चुनने के लिए टैप कीजिए",drop_sub:"JPG, PNG या WebP · 8 MB तक",remove:"हटाएँ",camera_title:"फोटो लें",camera_sub:"कैमरा खोलें",gallery_title:"फोटो चुनें",gallery_sub:"आपकी गैलरी से",analyse:"फोटो का विश्लेषण करें",reading_sub:"इसमें 40 सेकंड तक लग सकते हैं।",reading_1:"पाँच AI मॉडल आपके पत्ते को पढ़ रहे हैं…",reading_2:"हर मॉडल का जवाब जाँचा जा रहा है…",reading_3:"मतों की तुलना हो रही है…",reading_4:"आपका परिणाम तैयार हो रहा है…",result_label:"परिणाम",result_title:"आपका परिणाम",no_result:"अभी कोई स्कैन नहीं हुआ। ऊपर पत्ते की फोटो लें या चुनें और पाँचों मॉडल मिलकर उसे पढ़ेंगे।",agreement_word:"सहमति",verdict_label:"मॉडल कहते हैं",cached:"पहले देखा गया · तुरंत परिणाम",severity_word:"गंभीरता",cause_label:"संभावित कारण",organic:"जैविक उपचार",chemical:"रासायनिक उपचार",prevention:"रोकथाम",disclaimer:"AI सुझाव — कृषि विशेषज्ञ से पुष्टि करें।",scan_another:"एक और फोटो स्कैन करें",votes_title:"पाँचों मॉडलों ने कैसे मतदान किया",problem_map:"समस्या मानचित्र",heatmap:"हीट मैप",reset_zoom:"ज़ूम रीसेट करें",tap_zoom:"ज़ूम के लिए किसी बॉक्स को टैप करें",agree_of:"{n} में से {a} AI सहमत हैं",uncertain_warn:"जवाब देने वाले मॉडलों में केवल {pct}% सहमति है। कृपया दिन की रोशनी में एक पत्ता पूरा फ्रेम भरकर फोटो फिर से लें, या विशेषज्ञ से सलाह लें।",skipped:"छूटा",agrees:"सहमत",differs:"अलग",unknown_plant:"अज्ञात पौधा",sev_low:"कम",sev_moderate:"मध्यम",sev_high:"उच्च",sev_unknown:"अज्ञात",kind_insect:"कीट",kind_disease:"रोग",kind_damage:"क्षति",kind_deficiency:"कमी",no_map:"इस फोटो पर कोई समस्या क्षेत्र चिह्नित नहीं हुआ।",approximate:"चिह्नित क्षेत्र अनुमानित हैं।",insects:"दिखे कीट",example:"उदाहरण",sure_word:"निश्चित",what_to_do:"क्या करें",zoom_to:"ज़ूम करें",err_type:"8 MB से छोटी फोटो (JPG, PNG या WebP) चुनें।",err_read:"कोई फोटो नहीं चुनी गई। फोटो लें या गैलरी से चुनें।",err_server:"सर्वर ने स्थिति के साथ जवाब दिया",err_timeout:"स्कैन में बहुत समय लग गया।",err_generic:"स्कैन करते समय कुछ गड़बड़ हुई।",err_retry:"अगर बार-बार हो रहा है, तो कनेक्शन जाँचकर फिर कोशिश करें।",voters_label:"मतदाता",voters_title:"किसको वोट मिलता है",voters_lede:"पाँच AI मॉडल हर फोटो को एक साथ पढ़ते हैं। विशेषज्ञों का भार ज़्यादा होता है, और जो मॉडल असफल होता है उसे छोड़ दिया जाता है ताकि बाकी फैसला कर सकें।",voters_note:"“Early Blight” और “Alternaria leaf spot” जैसे नाम एक ही जवाब माने जाते हैं। स्कोर = विजेता रोग के पीछे का भार ÷ जवाब देने वाले मॉडलों का कुल भार।",role_crop:"फसल रोग विशेषज्ञ: 23 खाद्य फसलों पर 288 रोग और कीट",role_health:"पौध स्वास्थ्य विशेषज्ञ: Kindwise का दूसरा रोग विशेषज्ञ",role_gem:"सामान्य दृष्टि AI: कारण, उपचार और रोकथाम भी समझाता है",role_grok:"xAI का सामान्य दृष्टि AI, एक अलग मॉडल परिवार",role_router:"मुफ़्त दृष्टि मॉडल जो व्यस्त होने पर स्वतः बदल जाते हैं",how_label:"मार्गदर्शक",how_title:"पत्ता कैसे पढ़ा जाता है",how_lede:"एक फोटो से स्पष्ट जवाब तक, छह कदमों में। यह मार्गदर्शक हमेशा बताता है कि वह कितना निश्चित है।",steps:[["पत्ता कैद करें","फोन का कैमरा खोलें या फोटो अपलोड करें। दिन की रोशनी में एक पत्ते से फ्रेम भरें और धब्बे, मुड़ाव या ਫफूंद साफ़ दिखाएँ।"],["पौधा पहचानें","मार्गदर्शक पहले यह तय करता है कि वह किस पौधे को देख रहा है, क्योंकि एक ही धब्बे टमाटर और आलू पर अलग अर्थ रखते हैं।"],["पाँच मॉडल मतदान करते हैं","Crop.health, पौध-स्वास्थ्य विशेषज्ञ, Gemini, Grok और मुफ़्त दृष्टि मॉडलों का समूह फोटो को एक साथ पढ़ते हैं। असफल मॉडल छूट जाता है और बाकी मतदान करते रहते हैं।"],["सहमति देखें","आपको “5 में से 4 AI सहमत: Early Blight” जैसा आँकड़ा मिलता है, एक ज़्यादा आत्मविश्वासी प्रतिशत नहीं। 50% से कम सहमति पर मार्गदर्शक फोटो फिर से लेने या विशेषज्ञ से सलाह लेने को कहता है।"],["उपचार करें","हर परिणाम में संभावित कारण, गंभीरता और जैविक व रासायनिक दोनों उपचार दिए जाते हैं।"],["अगली बार रोकें","हर निदान के साथ दूरी, पानी और फसल-चक्र की सलाह आती है।"]],road_label:"योजना",road_title:"आगे क्या है",road_lede:"हमारा दृष्टिकोण: फोन रखने वाले किसी भी व्यक्ति के लिए शीघ्र, ईमानदार पौध-स्वास्थ्य सलाह, हमेशा विशेषज्ञ से पुष्टि की याद के साथ।",phase_now:"अभी",phases:[["चरण 1","चरण 1: वेब ऐप","फोटो अंदर, पाँच AI मतदाता, एक सहमति स्कोर, और बाहर कारण, उपचार व रोकथाम। किसी भी फोन पर खुलने वाला लाइव डेमो।"],["अगला कदम","जाँच और सुधार","सही सटीकता बताने के लिए 10–15 असली लेबल वाली फोटो आज़माएँ, और लगभग 50 फोटो पर रिपोर्ट करें, फिर मत-भार समायोजित करें। चाहें तो पहले पौध-प्रजाति जाँच जोड़ें, और Agrio व Roboflow डिटेक्टर जैसे और विशेषज्ञ स्रोत जोड़ें।"],["बाद में","चरण 2: हमारा अपना मॉडल","Google Colab के मुफ़्त GPU पर PlantVillage और PlantDoc से प्रशिक्षित MobileNet या YOLOv8 मॉडल, जो Raspberry Pi पर अवरक्त या तापीय कैमरे के साथ चलेगा, ताकि फोन कैमरे से आगे देखा जा सके। डिवाइस पर ही उपचार ज्ञान-आधार भी।"]],team_label:"टीम",team_title:"टीम से मिलिए",team_lede:"प्रथम वर्ष के छात्र, JIT, बैंगलोर।",team_role:"छात्र · JIT",footer_about:"JIT, बैंगलोर के छात्रों की ओर से IDT (Innovation and Design Thinking Lab) प्रथम-वर्ष परियोजना के लिए बनाया गया। JIT, बैंगलोर के प्रथम-वर्ष छात्रों — श्याम, तिलक, सिंधूर, संजना, स्पंदना और श्रीनिधि — द्वारा विकसित।",help_t:"सहायता",help:"अच्छे स्कैन के लिए दिन की रोशनी, पूरा फ्रेम भरता एक पत्ता और स्थिर हाथ इस्तेमाल करें। “5 में से X AI सहमत” दिखाता है कि कितने मॉडलों ने एक ही जवाब दिया। “छूटा” का अर्थ है कि वह मॉडल इस बार जवाब नहीं दे पाया।",support_t:"समर्थन",support:"अगर स्कैन असफल हो, तो कनेक्शन जाँचकर फिर कोशिश करें। निष्क्रिय रहने के बाद सर्वर को जागने में एक मिनट तक लग सकता है। बार-बार असफल हो तो परियोजना टीम से पूछें।",rules_t:"नियम और अधिकार",rules:"AI सुझाव — कृषि विशेषज्ञ से पुष्टि करें। विश्लेषण के लिए फोटो तीसरे-पक्ष AI सेवाओं (Kindwise, Google Gemini, xAI Grok और OpenRouter मॉडल) को भेजी जाती हैं, इसलिए निजी फोटो न भेजें। यह एक शैक्षणिक परियोजना है।",team_note:"IDT · प्रथम-वर्ष परियोजना · पौध रोग पहचान AI",copyright:"© 2026 श्याम, तिलक, सिंधूर, संजना, स्पंदना और श्रीनिधि। सर्वाधिकार सुरक्षित।"},
+es:{doc_title:"Sylva Leaf — Detección de enfermedades de plantas",brand_sub:"Guía de salud vegetal",nav_guide:"Guía",nav_voters:"Votantes",nav_roadmap:"Ruta",nav_scan:"Escanear",hero_kicker:"Detección de enfermedades",hero_title_1:"Muestra una hoja,",hero_title_2:"conoce cinco mentes",hero_lede:"Fotografía cualquier planta o cultivo. Cinco modelos de IA votan sobre qué está mal y muestran cuánto coinciden.",stat_models_label:"Modelos de IA votando",stat_models:"5 modelos",stat_diseases_label:"Enfermedades y plagas",stat_diseases:"288 registradas",mode_live:"Modo en vivo — conectado al servidor",mode_demo:"Modo demo: los resultados son simulados hasta conectar el servidor.",scan_title:"Escanear una planta",scan_sub:"Una hoja llenando el encuadre, a luz del día.",drop_hint:"Suelta aquí una foto de la hoja, o toca para elegir",drop_sub:"JPG, PNG o WebP · hasta 8 MB",remove:"Quitar",camera_title:"Tomar una foto",camera_sub:"Abre tu cámara",gallery_title:"Elegir una foto",gallery_sub:"Desde tu galería",analyse:"Analizar foto",reading_sub:"Esto puede tardar hasta 40 segundos.",reading_1:"Leyendo tu hoja con cinco modelos de IA…",reading_2:"Comprobando la respuesta de cada modelo…",reading_3:"Comparando los votos…",reading_4:"Preparando tu resultado…",result_label:"Resultado",result_title:"Tu resultado",no_result:"Aún no hay escaneo. Toma o elige una foto de una hoja arriba y los cinco modelos la leerán juntos.",agreement_word:"acuerdo",verdict_label:"Los modelos dicen",cached:"Visto antes · resultado instantáneo",severity_word:"Gravedad",cause_label:"Causa probable",organic:"Tratamientos orgánicos",chemical:"Tratamientos químicos",prevention:"Prevención",disclaimer:"Sugerencia de IA — confirma con un experto agrícola.",scan_another:"Escanear otra foto",votes_title:"Cómo votaron los cinco modelos",problem_map:"Mapa del problema",heatmap:"Mapa de calor",reset_zoom:"Restablecer zoom",tap_zoom:"Toca una caja para acercar",agree_of:"{a} de {n} IA coinciden",uncertain_warn:"Solo {pct}% de acuerdo entre los modelos que respondieron. Vuelve a tomar la foto a luz del día con una hoja llenando el encuadre, o consulta a un experto.",skipped:"Omitido",agrees:"Coincide",differs:"Difiere",unknown_plant:"Planta desconocida",sev_low:"Baja",sev_moderate:"Moderada",sev_high:"Alta",sev_unknown:"Desconocida",kind_insect:"Insecto",kind_disease:"Enfermedad",kind_damage:"Daño",kind_deficiency:"Deficiencia",no_map:"No se marcó ninguna zona problemática en esta foto.",approximate:"Las zonas marcadas son aproximadas.",insects:"Insectos vistos",example:"ejemplo",sure_word:"seguro",what_to_do:"Qué hacer",zoom_to:"Acercar a",err_type:"Elige una foto (JPG, PNG o WebP) de menos de 8 MB.",err_read:"No se seleccionó ninguna foto. Toma una o elige una de tu galería.",err_server:"El servidor respondió con el estado",err_timeout:"El escaneo tardó demasiado.",err_generic:"Algo salió mal al escanear.",err_retry:"Si sigue ocurriendo, revisa tu conexión y vuelve a intentarlo.",voters_label:"Los votantes",voters_title:"Quién tiene voto",voters_lede:"Cinco modelos de IA leen cada foto a la vez. Los especialistas pesan más, y un modelo que falla se omite para que los demás decidan.",voters_note:"Nombres como “Early Blight” y “Alternaria leaf spot” se equiparan, así que cuentan como una sola respuesta. La puntuación es el peso de la enfermedad ganadora dividido por el peso total de los modelos que respondieron.",role_crop:"Especialista en enfermedades de cultivos: 288 enfermedades y plagas en 23 cultivos comestibles",role_health:"Especialista en salud vegetal: un segundo experto de Kindwise",role_gem:"IA de visión general: también explica causa, tratamiento y prevención",role_grok:"IA de visión general de xAI, una familia de modelos distinta",role_router:"Modelos de visión gratuitos que cambian solos si uno está ocupado",how_label:"Guía",how_title:"Cómo se lee una hoja",how_lede:"De una foto a una respuesta clara, en seis pasos. La guía siempre muestra qué tan segura está.",steps:[["Captura la hoja","Abre la cámara de tu teléfono o sube una foto. Llena el encuadre con una hoja a luz del día y muestra las manchas, arrugas o moho con claridad."],["Identifica la planta","La guía determina primero qué planta está mirando, porque las mismas manchas significan cosas distintas en un tomate y en una patata."],["Cinco modelos votan","Crop.health, un especialista en salud vegetal, Gemini, Grok y un grupo de modelos de visión gratuitos leen la foto a la vez. Un modelo que falla se omite y el resto sigue votando."],["Mira el acuerdo","Recibes un conteo como “4 de 5 IA coinciden: Early Blight”, no un porcentaje demasiado confiado. Por debajo del 50% de acuerdo, la guía te pide repetir la foto o consultar a un experto."],["Trátala","Cada resultado enumera la causa probable, la gravedad y tratamientos orgánicos y químicos."],["Previene la próxima","Junto a cada diagnóstico vienen consejos de espaciamiento, riego y rotación de cultivos."]],road_label:"Ruta",road_title:"Hacia dónde vamos",road_lede:"Nuestra visión: asesoramiento temprano y honesto sobre salud vegetal para cualquiera con un teléfono, siempre con el recordatorio de confirmar con un experto.",phase_now:"Ahora",phases:[["Fase 1","Fase 1: la app web","Foto de entrada, cinco votantes de IA, una puntuación de acuerdo, y causa, tratamientos y prevención de salida. Una demo en vivo que se abre en cualquier teléfono."],["Siguiente","Probar y ajustar","Prueba de 10 a 15 fotos reales etiquetadas, y unas 50 para informar una cifra real de precisión, luego ajusta los pesos de los votantes. Opcionalmente añade primero una comprobación de especie, y más fuentes especializadas como Agrio y detectores Roboflow."],["Después","Fase 2: nuestro propio modelo","Un modelo MobileNet o YOLOv8 entrenado con PlantVillage y PlantDoc en la GPU gratuita de Google Colab, ejecutándose en una Raspberry Pi con cámara infrarroja o térmica, para ver más allá de la cámara del teléfono. Una base de conocimiento de tratamientos en el dispositivo también."]],team_label:"Equipo",team_title:"Conoce al equipo",team_lede:"Estudiantes de primer año, JIT, Bangalore.",team_role:"Estudiante · JIT",footer_about:"Creado en nombre de estudiantes de JIT, Bangalore para el proyecto de primer año del IDT (Innovation and Design Thinking Lab). Desarrollado por Shyam, Tilak, Sindhoor, Sanjana, Spandana y Srinidhi, estudiantes de primer año de JIT, Bangalore.",help_t:"Ayuda",help:"Para un buen escaneo, usa luz del día, una hoja llenando el encuadre y mano firme. “X de 5 IA coinciden” muestra cuántos modelos dieron la misma respuesta. “Omitido” significa que ese modelo no pudo responder esta vez.",support_t:"Soporte",support:"Si un escaneo falla, revisa tu conexión y vuelve a intentarlo. El servidor puede tardar hasta un minuto en despertar tras estar inactivo. Pregunta al equipo si sigue fallando.",rules_t:"Normas y derechos",rules:"Sugerencia de IA — confirma con un experto agrícola. Las fotos se envían a servicios de IA de terceros (Kindwise, Google Gemini, xAI Grok y modelos de OpenRouter) para su análisis, así que evita fotos privadas. Un proyecto académico.",team_note:"IDT · Proyecto de primer año · IA de detección de enfermedades de plantas",copyright:"© 2026 Shyam, Tilak, Sindhoor, Sanjana, Spandana y Srinidhi. Todos los derechos reservados."},
+fr:{doc_title:"Sylva Leaf — Détection des maladies des plantes",brand_sub:"Guide santé des plantes",nav_guide:"Guide",nav_voters:"Votants",nav_roadmap:"Feuille de route",nav_scan:"Scanner",hero_kicker:"Détection de maladies",hero_title_1:"Tenez une feuille,",hero_title_2:"rencontrez cinq esprits",hero_lede:"Photographiez n’importe quelle plante ou culture. Cinq modèles d’IA votent sur ce qui ne va pas et montrent leur degré d’accord.",stat_models_label:"Modèles d’IA qui votent",stat_models:"5 modèles",stat_diseases_label:"Maladies et ravageurs",stat_diseases:"288 recensés",mode_live:"Mode live — connecté au serveur",mode_demo:"Mode démo : résultats simulés jusqu’à la connexion du serveur.",scan_title:"Scanner une plante",scan_sub:"Une feuille remplissant le cadre, à la lumière du jour.",drop_hint:"Déposez ici une photo de feuille, ou touchez pour choisir",drop_sub:"JPG, PNG ou WebP · jusqu’à 8 Mo",remove:"Retirer",camera_title:"Prendre une photo",camera_sub:"Ouvre ton appareil photo",gallery_title:"Choisir une photo",gallery_sub:"Depuis ta galerie",analyse:"Analyser la photo",reading_sub:"Cela peut prendre jusqu’à 40 secondes.",reading_1:"Lecture de votre feuille par cinq modèles d’IA…",reading_2:"Vérification des réponses de chaque modèle…",reading_3:"Comparaison des votes…",reading_4:"Préparation de votre résultat…",result_label:"Résultat",result_title:"Votre résultat",no_result:"Aucun scan pour le moment. Prenez ou choisissez une photo de feuille ci-dessus et les cinq modèles la liront ensemble.",agreement_word:"accord",verdict_label:"Les modèles disent",cached:"Déjà vu · résultat instantané",severity_word:"Gravité",cause_label:"Cause probable",organic:"Traitements biologiques",chemical:"Traitements chimiques",prevention:"Prévention",disclaimer:"Suggestion d’IA — confirmez auprès d’un expert agricole.",scan_another:"Scanner une autre photo",votes_title:"Comment les cinq modèles ont voté",problem_map:"Carte du problème",heatmap:"Carte thermique",reset_zoom:"Réinitialiser le zoom",tap_zoom:"Touchez une zone pour zoomer",agree_of:"{a} IA sur {n} sont d’accord",uncertain_warn:"Seulement {pct}% d’accord entre les modèles qui ont répondu. Reprenez la photo en plein jour avec une feuille remplissant le cadre, ou consultez un expert.",skipped:"Ignoré",agrees:"D’accord",differs:"Diffère",unknown_plant:"Plante inconnue",sev_low:"Faible",sev_moderate:"Modérée",sev_high:"Élevée",sev_unknown:"Inconnue",kind_insect:"Insecte",kind_disease:"Maladie",kind_damage:"Dégât",kind_deficiency:"Carence",no_map:"Aucune zone problématique n’a été marquée sur cette photo.",approximate:"Les zones marquées sont approximatives.",insects:"Insectes repérés",example:"exemple",sure_word:"sûr",what_to_do:"Que faire",zoom_to:"Zoomer sur",err_type:"Choisissez une photo (JPG, PNG ou WebP) de moins de 8 Mo.",err_read:"Aucune photo sélectionnée. Prenez-en une ou choisissez-la dans votre galerie.",err_server:"Le serveur a répondu avec le statut",err_timeout:"Le scan a pris trop de temps.",err_generic:"Un problème est survenu pendant le scan.",err_retry:"Si cela continue, vérifiez votre connexion et réessayez.",voters_label:"Les votants",voters_title:"Qui a le droit de vote",voters_lede:"Cinq modèles d’IA lisent chaque photo en même temps. Les spécialistes pèsent plus lourd, et un modèle en échec est ignoré pour que les autres décident.",voters_note:"Des noms comme « Early Blight » et « Alternaria leaf spot » sont rapprochés, ils comptent donc comme une seule réponse. Le score est le poids de la maladie gagnante divisé par le poids total des modèles ayant répondu.",role_crop:"Spécialiste des maladies des cultures : 288 maladies et ravageurs sur 23 cultures comestibles",role_health:"Spécialiste de la santé des plantes : un second expert de Kindwise",role_gem:"IA de vision générale : explique aussi la cause, le traitement et la prévention",role_grok:"IA de vision générale de xAI, une autre famille de modèles",role_router:"Modèles de vision gratuits qui basculent seuls si l’un est occupé",how_label:"Guide",how_title:"Comment une feuille est lue",how_lede:"D’une photo à une réponse claire, en six étapes. Le guide montre toujours son degré de certitude.",steps:[["Capturez la feuille","Ouvrez l’appareil photo de votre téléphone ou téléversez une photo. Remplissez le cadre avec une feuille en plein jour et montrez clairement les taches, enroulements ou moisissures."],["Identifiez la plante","Le guide détermine d’abord quelle plante il observe, car les mêmes taches n’ont pas la même signification sur une tomate et sur une pomme de terre."],["Cinq modèles votent","Crop.health, un spécialiste de la santé des plantes, Gemini, Grok et un pool de modèles de vision gratuits lisent la photo en même temps. Un modèle en échec est ignoré et les autres votent toujours."],["Voyez l’accord","Vous obtenez un compte comme « 4 IA sur 5 d’accord : Early Blight », et non un pourcentage trop sûr. Sous 50% d’accord, le guide vous demande de reprendre la photo ou de consulter un expert."],["Traitez-la","Chaque résultat liste la cause probable, la gravité, et des traitements biologiques comme chimiques."],["Prévenez la suivante","Espacement, arrosage et rotation des cultures accompagnent chaque diagnostic."]],road_label:"Feuille de route",road_title:"Où nous allons",road_lede:"Notre vision : des conseils précoces et honnêtes sur la santé des plantes pour quiconque a un téléphone, toujours avec le rappel de confirmer auprès d’un expert.",phase_now:"Maintenant",phases:[["Phase 1","Phase 1 : l’application web","Photo en entrée, cinq votants IA, un score d’accord, et cause, traitements et prévention en sortie. Une démo live qui s’ouvre sur n’importe quel téléphone."],["Ensuite","Tester et régler","Essayez 10 à 15 photos réelles étiquetées, et une cinquantaine pour rapporter un taux de précision réel, puis ajustez les poids des votants. Ajoutez éventuellement d’abord une vérification d’espèce, et plus de sources spécialisées comme Agrio et des détecteurs Roboflow."],["Plus tard","Phase 2 : notre propre modèle","Un modèle MobileNet ou YOLOv8 entraîné sur PlantVillage et PlantDoc avec le GPU gratuit de Google Colab, fonctionnant sur un Raspberry Pi avec caméra infrarouge ou thermique, pour aller au-delà de ce que voit un téléphone. Une base de connaissances de traitements sur l’appareil aussi."]],team_label:"Équipe",team_title:"Rencontrez l’équipe",team_lede:"Étudiants de première année, JIT, Bangalore.",team_role:"Étudiant · JIT",footer_about:"Créé au nom des étudiants du JIT, Bangalore pour le projet de première année de l’IDT (Innovation and Design Thinking Lab). Développé par Shyam, Tilak, Sindhoor, Sanjana, Spandana et Srinidhi, étudiants de première année du JIT, Bangalore.",help_t:"Aide",help:"Pour un bon scan, utilisez la lumière du jour, une feuille remplissant le cadre et une main stable. « X IA sur 5 d’accord » montre combien de modèles ont donné la même réponse. « Ignoré » signifie que ce modèle n’a pas pu répondre cette fois.",support_t:"Assistance",support:"Si un scan échoue, vérifiez votre connexion et réessayez. Le serveur peut mettre jusqu’à une minute à se réveiller après une inactivité. Demandez à l’équipe du projet si l’échec persiste.",rules_t:"Règles et droits",rules:"Suggestion d’IA — confirmez auprès d’un expert agricole. Les photos sont envoyées à des services d’IA tiers (Kindwise, Google Gemini, xAI Grok et modèles OpenRouter) pour analyse, évitez donc les photos privées. Un projet académique.",team_note:"IDT · Projet de première année · IA de détection de maladies des plantes",copyright:"© 2026 Shyam, Tilak, Sindhoor, Sanjana, Spandana et Srinidhi. Tous droits réservés."},
+de:{doc_title:"Sylva Leaf — Pflanzenerkennung",brand_sub:"Ratgeber Pflanzengesundheit",nav_guide:"Anleitung",nav_voters:"Wähler",nav_roadmap:"Fahrplan",nav_scan:"Scannen",hero_kicker:"Pflanzenkrankheiten erkennen",hero_title_1:"Halte ein Blatt hin,",hero_title_2:"triff fünf Köpfe",hero_lede:"Fotografiere jede Pflanze oder Kultur. Fünf KI-Modelle stimmen ab, was nicht stimmt, und zeigen, wie sehr sie sich einigen.",stat_models_label:"KI-Modelle stimmen ab",stat_models:"5 Modelle",stat_diseases_label:"Krankheiten und Schädlinge",stat_diseases:"288 erfasst",mode_live:"Live-Modus — mit dem Server verbunden",mode_demo:"Demo-Modus: Ergebnisse werden simuliert, bis der Server verbunden ist.",scan_title:"Pflanze scannen",scan_sub:"Ein Blatt füllt den Rahmen, bei Tageslicht.",drop_hint:"Foto eines Blatts hier ablegen oder zum Auswählen tippen",drop_sub:"JPG, PNG oder WebP · bis 8 MB",remove:"Entfernen",camera_title:"Foto aufnehmen",camera_sub:"Kamera öffnen",gallery_title:"Foto wählen",gallery_sub:"Aus deiner Galerie",analyse:"Foto analysieren",reading_sub:"Das kann bis zu 40 Sekunden dauern.",reading_1:"Dein Blatt wird von fünf KI-Modellen gelesen…",reading_2:"Antworten der Modelle werden geprüft…",reading_3:"Stimmen werden verglichen…",reading_4:"Dein Ergebnis wird vorbereitet…",result_label:"Ergebnis",result_title:"Dein Ergebnis",no_result:"Noch kein Scan. Mach oben ein Foto von einem Blatt oder wähle eines, und die fünf Modelle lesen es gemeinsam.",agreement_word:"Übereinstimmung",verdict_label:"Die Modelle sagen",cached:"Schon gesehen · sofortiges Ergebnis",severity_word:"Schweregrad",cause_label:"Wahrscheinliche Ursache",organic:"Organische Behandlungen",chemical:"Chemische Behandlungen",prevention:"Vorbeugung",disclaimer:"KI-Vorschlag — bestätige das mit einem Landwirtschaftsexperten.",scan_another:"Weiteres Foto scannen",votes_title:"So haben die fünf Modelle gestimmt",problem_map:"Problemkarte",heatmap:"Wärmekarte",reset_zoom:"Zoom zurücksetzen",tap_zoom:"Tippe auf eine Box, um zu zoomen",agree_of:"{a} von {n} KIs stimmen überein",uncertain_warn:"Nur {pct}% Übereinstimmung unter den Modellen, die geantwortet haben. Mach das Foto bei Tageslicht mit einem Blatt erneut, das den Rahmen füllt, oder frag einen Experten.",skipped:"Übersprungen",agrees:"Stimmt zu",differs:"Weicht ab",unknown_plant:"Unbekannte Pflanze",sev_low:"Niedrig",sev_moderate:"Mittel",sev_high:"Hoch",sev_unknown:"Unbekannt",kind_insect:"Insekt",kind_disease:"Krankheit",kind_damage:"Schaden",kind_deficiency:"Mangel",no_map:"Auf diesem Foto wurde kein Problembereich markiert.",approximate:"Die markierten Bereiche sind ungefähr.",insects:"Gesichtete Insekten",example:"Beispiel",sure_word:"sicher",what_to_do:"Was tun",zoom_to:"Zoome zu",err_type:"Wähle ein Foto (JPG, PNG oder WebP) unter 8 MB.",err_read:"Kein Foto ausgewählt. Mach eins oder wähle eines aus deiner Galerie.",err_server:"Der Server antwortete mit Status",err_timeout:"Der Scan hat zu lange gedauert.",err_generic:"Beim Scannen ist etwas schiefgelaufen.",err_retry:"Wenn es weiter passiert, prüfe deine Verbindung und versuch es erneut.",voters_label:"Die Wähler",voters_title:"Wer bekommt eine Stimme",voters_lede:"Fünf KI-Modelle lesen jedes Foto gleichzeitig. Spezialisten zählen mehr, und ein fehlschlagendes Modell wird übersprungen, damit die anderen entscheiden.",voters_note:"Namen wie „Early Blight“ und „Alternaria leaf spot“ werden zusammengeführt und zählen als eine Antwort. Die Punktzahl ist das Gewicht der siegreichen Krankheit geteilt durch das Gesamtgewicht der antwortenden Modelle.",role_crop:"Spezialist für Kulturpflanzenkrankheiten: 288 Krankheiten und Schädlinge an 23 Nutzpflanzen",role_health:"Pflanzengesundheits-Spezialist: ein zweiter Krankheitsexperte von Kindwise",role_gem:"Allgemeine Vision-KI: erklärt auch Ursache, Behandlung und Vorbeugung",role_grok:"Allgemeine Vision-KI von xAI, eine andere Modellfamilie",role_router:"Kostenlose Vision-Modelle, die automatisch wechseln, wenn eins beschäftigt ist",how_label:"Anleitung",how_title:"Wie ein Blatt gelesen wird",how_lede:"Von einem Foto zu einer klaren Antwort, in sechs Schritten. Der Ratgeber zeigt immer, wie sicher er ist.",steps:[["Erfasse das Blatt","Öffne die Kamera deines Handys oder lade ein Foto hoch. Fülle den Rahmen bei Tageslicht mit einem Blatt und zeige Flecken, Kräuselungen oder Schimmel deutlich."],["Benenne die Pflanze","Der Ratgeber ermittelt zuerst, welche Pflanze er betrachtet, weil dieselben Flecken auf einer Tomate und einer Kartoffel anderes bedeuten."],["Fünf Modelle stimmen ab","Crop.health, ein Pflanzengesundheits-Spezialist, Gemini, Grok und ein Pool kostenloser Vision-Modelle lesen das Foto gleichzeitig. Ein fehlschlagendes Modell wird übersprungen und die übrigen stimmen weiter ab."],["Sieh die Übereinstimmung","Du bekommst eine Zahl wie „4 von 5 KIs: Early Blight“, keinen übermäßig zuversichtlichen Prozentsatz. Unter 50% Übereinstimmung bittet dich der Ratgeber, das Foto zu wiederholen oder einen Experten zu fragen."],["Behandle es","Jedes Ergebnis nennt die wahrscheinliche Ursache, den Schweregrad sowie organische und chemische Behandlungen."],["Verhindere das nächste","Pflanzabstand, Gießen und Fruchtwechsel-Ratschläge kommen mit jeder Diagnose."]],road_label:"Fahrplan",road_title:"Wohin wir gehen",road_lede:"Unsere Vision: frühe, ehrliche Ratschläge zur Pflanzengesundheit für jeden mit einem Handy, immer mit dem Hinweis, einen Experten zu bestätigen.",phase_now:"Jetzt",phases:[["Phase 1","Phase 1: die Web-App","Foto rein, fünf KI-Wähler, ein Übereinstimmungswert, und Ursache, Behandlungen und Vorbeugung raus. Eine Live-Demo, die auf jedem Handy läuft."],["Als Nächstes","Testen und abstimmen","Versuche 10 bis 15 echte beschriftete Fotos, und etwa 50 für eine echte Genauigkeitsangabe, dann passe die Wählergewichte an. Optional füge erst eine Artenprüfung hinzu und weitere Spezialquellen wie Agrio und Roboflow-Detektoren."],["Später","Phase 2: unser eigenes Modell","Ein MobileNet- oder YOLOv8-Modell, trainiert auf PlantVillage und PlantDoc mit der kostenlosen GPU von Google Colab, läuft auf einem Raspberry Pi mit Infrarot- oder Thermalkamera, um über das hinauszusehen, was ein Handy sieht. Eine Behandlungs-Wissensbasis auf dem Gerät dazu."]],team_label:"Team",team_title:"Das Team",team_lede:"Erstsemester-Studierende, JIT, Bangalore.",team_role:"Studierende · JIT",footer_about:"Erstellt im Auftrag von Studierenden des JIT, Bangalore für das Erstsemester-Projekt des IDT (Innovation and Design Thinking Lab). Entwickelt von Shyam, Tilak, Sindhoor, Sanjana, Spandana und Srinidhi, Erstsemester-Studierenden des JIT, Bangalore.",help_t:"Hilfe",help:"Für einen guten Scan: Tageslicht, ein Blatt füllt den Rahmen und eine ruhige Hand. „X von 5 KIs stimmen überein“ zeigt, wie viele Modelle dieselbe Antwort gaben. „Übersprungen“ heißt, dieses Modell konnte diesmal nicht antworten.",support_t:"Support",support:"Wenn ein Scan scheitert, prüfe deine Verbindung und versuch es erneut. Der Server kann nach Leerlauf bis zu einer Minute zum Aufwachen brauchen. Frag das Projektteam, wenn es weiter scheitert.",rules_t:"Regeln und Rechte",rules:"KI-Vorschlag — bestätige das mit einem Landwirtschaftsexperten. Fotos werden zur Analyse an Drittanbieter-KI-Dienste (Kindwise, Google Gemini, xAI Grok und OpenRouter-Modelle) gesendet, vermeide also private Fotos. Ein akademisches Projekt.",team_note:"IDT · Erstsemester-Projekt · KI zur Pflanzenerkennung",copyright:"© 2026 Shyam, Tilak, Sindhoor, Sanjana, Spandana und Srinidhi. Alle Rechte vorbehalten."},
+pt:{doc_title:"Sylva Leaf — Deteção de doenças de plantas",brand_sub:"Guia de saúde vegetal",nav_guide:"Guia",nav_voters:"Votantes",nav_roadmap:"Roteiro",nav_scan:"Digitalizar",hero_kicker:"Deteção de doenças",hero_title_1:"Mostra uma folha,",hero_title_2:"conhece cinco mentes",hero_lede:"Fotografa qualquer planta ou cultura. Cinco modelos de IA votam sobre o que está errado e mostram a sua concordância.",stat_models_label:"Modelos de IA a votar",stat_models:"5 modelos",stat_diseases_label:"Doenças e pragas",stat_diseases:"288 mapeadas",mode_live:"Modo ao vivo — ligado ao servidor",mode_demo:"Modo demo: os resultados são simulados até ligar o servidor.",scan_title:"Digitalizar uma planta",scan_sub:"Uma folha a preencher o enquadramento, à luz do dia.",drop_hint:"Larga aqui uma foto da folha, ou toca para escolher",drop_sub:"JPG, PNG ou WebP · até 8 MB",remove:"Remover",camera_title:"Tirar uma foto",camera_sub:"Abrir a tua câmara",gallery_title:"Escolher uma foto",gallery_sub:"Da tua galeria",analyse:"Analisar foto",reading_sub:"Isto pode demorar até 40 segundos.",reading_1:"A ler a tua folha com cinco modelos de IA…",reading_2:"A verificar a resposta de cada modelo…",reading_3:"A comparar os votos…",reading_4:"A preparar o teu resultado…",result_label:"Resultado",result_title:"O teu resultado",no_result:"Ainda sem digitalização. Tira ou escolhe uma foto de uma folha acima e os cinco modelos vão lê-la em conjunto.",agreement_word:"concordância",verdict_label:"Os modelos dizem",cached:"Já visto · resultado instantâneo",severity_word:"Gravidade",cause_label:"Causa provável",organic:"Tratamentos orgânicos",chemical:"Tratamentos químicos",prevention:"Prevenção",disclaimer:"Sugestão de IA — confirma com um especialista agrícola.",scan_another:"Digitalizar outra foto",votes_title:"Como os cinco modelos votaram",problem_map:"Mapa do problema",heatmap:"Mapa de calor",reset_zoom:"Repor zoom",tap_zoom:"Toca numa caixa para ampliar",agree_of:"{a} de {n} IAs concordam",uncertain_warn:"Apenas {pct}% de concordância entre os modelos que responderam. Refaz a foto à luz do dia com uma folha a preencher o enquadramento, ou consulta um especialista.",skipped:"Ignorado",agrees:"Concorda",differs:"Difere",unknown_plant:"Planta desconhecida",sev_low:"Baixa",sev_moderate:"Moderada",sev_high:"Alta",sev_unknown:"Desconhecida",kind_insect:"Inseto",kind_disease:"Doença",kind_damage:"Dano",kind_deficiency:"Deficiência",no_map:"Nenhuma área problemática foi marcada nesta foto.",approximate:"As áreas marcadas são aproximadas.",insects:"Insetos avistados",example:"exemplo",sure_word:"seguro",what_to_do:"O que fazer",zoom_to:"Ampliar para",err_type:"Escolhe uma foto (JPG, PNG ou WebP) com menos de 8 MB.",err_read:"Nenhuma foto selecionada. Tira uma ou escolhe da galeria.",err_server:"O servidor respondeu com o estado",err_timeout:"A digitalização demorou demasiado.",err_generic:"Algo correu mal ao digitalizar.",err_retry:"Se continuar, verifica a tua ligação e tenta de novo.",voters_label:"Os votantes",voters_title:"Quem tem voto",voters_lede:"Cinco modelos de IA leem cada foto ao mesmo tempo. Os especialistas contam mais, e um modelo que falha é ignorado para os outros decidirem.",voters_note:"Nomes como “Early Blight” e “Alternaria leaf spot” são equiparados, pelo que contam como uma só resposta. A pontuação é o peso da doença vencedora dividido pelo peso total dos modelos que responderam.",role_crop:"Especialista em doenças de culturas: 288 doenças e pragas em 23 culturas comestíveis",role_health:"Especialista em saúde vegetal: um segundo especialista da Kindwise",role_gem:"IA de visão geral: também explica causa, tratamento e prevenção",role_grok:"IA de visão geral da xAI, uma família de modelos diferente",role_router:"Modelos de visão gratuitos que mudam sozinhos se um estiver ocupado",how_label:"Guia",how_title:"Como uma folha é lida",how_lede:"De uma foto a uma resposta clara, em seis passos. O guia mostra sempre a sua certeza.",steps:[["Captura a folha","Abre a câmara do telemóvel ou carrega uma foto. Preenche o enquadramento com uma folha à luz do dia e mostra manchas, enrolamentos ou bolor com clareza."],["Identifica a planta","O guia determina primeiro que planta está a observar, porque as mesmas manchas significam coisas diferentes num tomate e numa batata."],["Cinco modelos votam","Crop.health, um especialista em saúde vegetal, Gemini, Grok e um conjunto de modelos de visão gratuitos leem a foto ao mesmo tempo. Um modelo que falha é ignorado e os restantes continuam a votar."],["Vê a concordância","Recebes uma contagem como “4 de 5 IAs concordam: Early Blight”, não uma percentagem demasiado confiante. Abaixo de 50% de concordância, o guia pede para repetires a foto ou consultares um especialista."],["Trata-a","Cada resultado lista a causa provável, a gravidade e tratamentos orgânicos e químicos."],["Previne a próxima","Conselhos de espaçamento, rega e rotação de culturas acompanham cada diagnóstico."]],road_label:"Roteiro",road_title:"Para onde vamos",road_lede:"A nossa visão: aconselhamento precoce e honesto de saúde vegetal para qualquer pessoa com um telefone, sempre com o lembrete de confirmar com um especialista.",phase_now:"Agora",phases:[["Fase 1","Fase 1: a app web","Foto entra, cinco votantes de IA, uma pontuação de concordância, e causa, tratamentos e prevenção saem. Uma demo ao vivo que abre em qualquer telefone."],["A seguir","Testar e afinar","Experimenta 10 a 15 fotos reais etiquetadas, e cerca de 50 para reportar uma precisão real, depois ajusta os pesos dos votantes. Opcionalmente adiciona primeiro uma verificação de espécie, e mais fontes especializadas como Agrio e detetores Roboflow."],["Depois","Fase 2: o nosso próprio modelo","Um modelo MobileNet ou YOLOv8 treinado com PlantVillage e PlantDoc na GPU gratuita do Google Colab, a correr numa Raspberry Pi com câmara infravermelha ou térmica, para ir além do que uma câmara de telemóvel vê. Uma base de conhecimento de tratamentos no dispositivo também."]],team_label:"Equipa",team_title:"Conhece a equipa",team_lede:"Estudantes do primeiro ano, JIT, Bangalore.",team_role:"Estudante · JIT",footer_about:"Criado em nome de estudantes do JIT, Bangalore para o projeto do primeiro ano do IDT (Innovation and Design Thinking Lab). Desenvolvido por Shyam, Tilak, Sindhoor, Sanjana, Spandana e Srinidhi, estudantes do primeiro ano do JIT, Bangalore.",help_t:"Ajuda",help:"Para uma boa digitalização, usa luz do dia, uma folha a preencher o enquadramento e mão firme. “X de 5 IAs concordam” mostra quantos modelos deram a mesma resposta. “Ignorado” significa que esse modelo não pôde responder desta vez.",support_t:"Suporte",support:"Se uma digitalização falhar, verifica a tua ligação e tenta de novo. O servidor pode demorar até um minuto a acordar após estar inativo. Pergunta à equipa do projeto se continuar a falhar.",rules_t:"Regras e direitos",rules:"Sugestão de IA — confirma com um especialista agrícola. As fotos são enviadas a serviços de IA de terceiros (Kindwise, Google Gemini, xAI Grok e modelos OpenRouter) para análise, por isso evita fotos privadas. Um projeto académico.",team_note:"IDT · Projeto do primeiro ano · IA de deteção de doenças de plantas",copyright:"© 2026 Shyam, Tilak, Sindhoor, Sanjana, Spandana e Srinidhi. Todos os direitos reservados."},
+zh:{doc_title:"Sylva Leaf — 植物病害检测",brand_sub:"植物健康指南",nav_guide:"指南",nav_voters:"投票者",nav_roadmap:"路线图",nav_scan:"扫描",hero_kicker:"植物病害检测",hero_title_1:"举起一片叶子，",hero_title_2:"遇见五位智者",hero_lede:"拍下任何植物或作物。五个 AI 模型投票判断问题所在，并显示它们的共识程度。",stat_models_label:"正在投票的 AI 模型",stat_models:"5 个模型",stat_diseases_label:"病害与虫害",stat_diseases:"已收录 288 种",mode_live:"实时模式 — 已连接后端",mode_demo:"演示模式：连接后端前结果为模拟数据。",scan_title:"扫描植物",scan_sub:"一片叶子充满画面，自然光下拍摄。",drop_hint:"将叶子照片拖到此处，或点击选择",drop_sub:"JPG、PNG 或 WebP · 最大 8 MB",remove:"移除",camera_title:"拍照",camera_sub:"打开相机",gallery_title:"选择照片",gallery_sub:"从相册中选择",analyse:"分析照片",reading_sub:"可能需要长达 40 秒。",reading_1:"五个 AI 模型正在读取你的叶子…",reading_2:"正在核对每个模型的回答…",reading_3:"正在比较投票结果…",reading_4:"正在准备你的结果…",result_label:"结果",result_title:"你的结果",no_result:"尚未扫描。在上方拍摄或选择一片叶子的照片，五个模型将共同读取它。",agreement_word:"一致率",verdict_label:"模型的判断",cached:"之前已扫描 · 即时出结果",severity_word:"严重程度",cause_label:"可能原因",organic:"有机防治",chemical:"化学防治",prevention:"预防",disclaimer:"AI 建议 — 请向农业专家确认。",scan_another:"再扫描一张照片",votes_title:"五个模型的投票情况",problem_map:"问题区域图",heatmap:"热力图",reset_zoom:"重置缩放",tap_zoom:"点击方框放大查看",agree_of:"{n} 个 AI 中有 {a} 个达成一致",uncertain_warn:"回答的模型之间只有 {pct}% 的一致率。请在自然光下重新拍摄，让一片叶子充满画面，或咨询专家。",skipped:"已跳过",agrees:"一致",differs:"不同",unknown_plant:"未知植物",sev_low:"轻微",sev_moderate:"中等",sev_high:"严重",sev_unknown:"未知",kind_insect:"害虫",kind_disease:"病害",kind_damage:"损伤",kind_deficiency:"缺素",no_map:"这张照片上没有标记出问题区域。",approximate:"标记区域为大致位置。",insects:"发现的害虫",example:"示例",sure_word:"确信",what_to_do:"怎么做",zoom_to:"放大到",err_type:"请选择 8 MB 以内的照片（JPG、PNG 或 WebP）。",err_read:"未选择照片。请拍照或从相册选择。",err_server:"服务器返回状态码",err_timeout:"扫描超时。",err_generic:"扫描时出错了。",err_retry:"如果问题持续，请检查网络连接后重试。",voters_label:"投票者",voters_title:"谁有投票权",voters_lede:"五个 AI 模型同时读取每张照片。专家的权重更高，失败的模型会被跳过，由其余模型做出判断。",voters_note:"“Early Blight”和“Alternaria leaf spot”之类的名称会被合并，视为一个答案。得分 = 获胜病害的权重 ÷ 所有回答模型的权重总和。",role_crop:"作物病害专家：23 种可食用作物上的 288 种病害与虫害",role_health:"植物健康专家：Kindwise 的第二位病害专家",role_gem:"通用视觉 AI：还会解释病因、防治与预防",role_grok:"xAI 的通用视觉 AI，属于不同的模型家族",role_router:"免费视觉模型，某个繁忙时会自动切换",how_label:"指南",how_title:"叶子是如何被读取的",how_lede:"从一张照片到一个清晰答案，共六个步骤。这个指南始终会显示它的确定程度。",steps:[["拍摄叶子","打开手机相机或上传照片。在自然光下让一片叶子充满画面，清晰展示斑点、卷曲或霉斑。"],["识别植物","指南会先判断它正在看的是什么植物，因为同样的斑点在番茄和土豆上含义不同。"],["五个模型投票","Crop.health、植物健康专家、Gemini、Grok 以及一组免费视觉模型同时读取照片。失败的模型会被跳过，其余继续投票。"],["查看一致率","你会得到类似“5 个 AI 中有 4 个一致：Early Blight”的计数，而不是一个过度确定的百分比。一致率低于 50% 时，指南会建议重新拍照或咨询专家。"],["治疗","每个结果都列出可能病因、严重程度以及有机和化学防治方法。"],["预防下一次","每次诊断都附带株距、浇水和轮作建议。"]],road_label:"路线图",road_title:"我们要去哪里",road_lede:"我们的愿景：为任何有手机的人提供早期、诚实的植物健康建议，并始终提醒向专家确认。",phase_now:"现在",phases:[["第一阶段","第一阶段：网页应用","照片进来，五个 AI 投票者，一致率得分，出去的是病因、防治与预防。任何手机都能打开的实时演示。"],["下一步","测试与调优","试用 10–15 张真实标注照片，并用约 50 张报告真实准确率，然后调整投票权重。可选先加入植物物种识别，并增加 Agrio、Roboflow 检测器等更多专业来源。"],["之后","第二阶段：我们自己的模型","使用 Google Colab 免费 GPU 在 PlantVillage 和 PlantDoc 上训练的 MobileNet 或 YOLOv8 模型，运行在配有红外或热成像相机的 Raspberry Pi 上，突破手机相机的局限。设备端还将内置防治知识库。"]],team_label:"团队",team_title:"认识团队",team_lede:"JIT（班加罗尔）大一学生。",team_role:"学生 · JIT",footer_about:"谨代表 JIT（班加罗尔）学生，为 IDT（创新与设计思维实验室）一年级项目而创建。由 JIT 班加罗尔一年级学生 Shyam、Tilak、Sindhoor、Sanjana、Spandana 和 Srinidhi 开发。",help_t:"帮助",help:"要获得好的扫描，请使用自然光，让一片叶子充满画面，并保持手稳。“5 个 AI 中有 X 个一致”表示有多少个模型给出了相同答案。“已跳过”表示该模型这次无法回答。",support_t:"支持",support:"如果扫描失败，请检查网络后重试。服务器闲置后唤醒可能需要长达一分钟。若持续失败，请联系项目团队。",rules_t:"规则与权利",rules:"AI 建议 — 请向农业专家确认。照片会发送给第三方 AI 服务（Kindwise、Google Gemini、xAI Grok 和 OpenRouter 模型）进行分析，请避免上传私人照片。本项目为学术项目。",team_note:"IDT · 一年级项目 · 植物病害检测 AI",copyright:"© 2026 Shyam, Tilak, Sindhoor, Sanjana, Spandana 和 Srinidhi。保留所有权利。"},
+ar:{doc_title:"Sylva Leaf — كشف أمراض النباتات",brand_sub:"دليل صحة النباتات",nav_guide:"الدليل",nav_voters:"المصوّتون",nav_roadmap:"خارطة الطريق",nav_scan:"مسح",hero_kicker:"كشف أمراض النباتات",hero_title_1:"ارفع ورقة،",hero_title_2:"وقابل خمسة عقول",hero_lede:"صوّر أي نبات أو محصول. خمسة نماذج ذكاء اصطناعي تصوّت على المشكلة وتُظهر مدى اتفاقها.",stat_models_label:"نماذج ذكاء اصطناعي تصوّت",stat_models:"5 نماذج",stat_diseases_label:"الأمراض والآفات",stat_diseases:"288 موثّقة",mode_live:"الوضع المباشر — متصل بالخادم",mode_demo:"وضع العرض: النتائج محاكاة حتى يُوصَل الخادم.",scan_title:"مسح نبات",scan_sub:"ورقة واحدة تملأ الإطار، في ضوء النهار.",drop_hint:"أسقط صورة ورقة هنا، أو انقر للاختيار",drop_sub:"JPG أو PNG أو WebP · حتى 8 ميغابايت",remove:"إزالة",camera_title:"التقط صورة",camera_sub:"افتح الكاميرا",gallery_title:"اختر صورة",gallery_sub:"من معرض الصور",analyse:"حلّل الصورة",reading_sub:"قد يستغرق ذلك حتى 40 ثانية.",reading_1:"خمسة نماذج ذكاء اصطناعي تقرأ ورقتك…",reading_2:"التحقق من إجابة كل نموذج…",reading_3:"مقارنة الأصوات…",reading_4:"إعداد نتيجتك…",result_label:"النتيجة",result_title:"نتيجتك",no_result:"لا مسح بعد. التقط أو اختر صورة ورقة أعلاه وستقرأها النماذج الخمسة معًا.",agreement_word:"الاتفاق",verdict_label:"تقول النماذج",cached:"شُوهد سابقًا · نتيجة فورية",severity_word:"الخطورة",cause_label:"السبب المحتمل",organic:"علاجات عضوية",chemical:"علاجات كيميائية",prevention:"الوقاية",disclaimer:"اقتراح ذكاء اصطناعي — تأكد مع خبير زراعي.",scan_another:"مسح صورة أخرى",votes_title:"كيف صوّتت النماذج الخمسة",problem_map:"خارطة المشكلة",heatmap:"الخارطة الحرارية",reset_zoom:"إعادة تعيين التكبير",tap_zoom:"انقر على أي مربع للتكبير",agree_of:"{a} من {n} ذكاء اصطناعي متفقون",uncertain_warn:"اتفاق بنسبة {pct}% فقط بين النماذج التي أجابت. أعد التقاط الصورة في ضوء النهار مع ورقة تملأ الإطار، أو استشر خبيرًا.",skipped:"تم التخطي",agrees:"متفق",differs:"مختلف",unknown_plant:"نبات غير معروف",sev_low:"منخفضة",sev_moderate:"متوسطة",sev_high:"عالية",sev_unknown:"غير معروفة",kind_insect:"حشرة",kind_disease:"مرض",kind_damage:"ضرر",kind_deficiency:"نقص غذائي",no_map:"لم يتم تحديد أي منطقة مشكلة في هذه الصورة.",approximate:"المناطق المحددة تقريبية.",insects:"الحشرات المرصودة",example:"مثال",sure_word:"متأكد",what_to_do:"ماذا تفعل",zoom_to:"تكبير إلى",err_type:"اختر صورة (JPG أو PNG أو WebP) بحجم أقل من 8 ميغابايت.",err_read:"لم يتم اختيار صورة. التقط واحدة أو اختر من المعرض.",err_server:"أجاب الخادم بالحالة",err_timeout:"استغرق المسح وقتًا طويلاً.",err_generic:"حدث خطأ أثناء المسح.",err_retry:"إذا استمر ذلك، تحقق من اتصالك وحاول مرة أخرى.",voters_label:"المصوّتون",voters_title:"من يحصل على صوت",voters_lede:"خمسة نماذج ذكاء اصطناعي تقرأ كل صورة في وقت واحد. المختصون يزنون أكثر، والنموذج الفاشل يتم تخطيه ليتخذ الآخرون القرار.",voters_note:"تُطابَق أسماء مثل «Early Blight» و«Alternaria leaf spot» فتُحسب إجابة واحدة. النتيجة هي وزن المرض الفائز مقسومًا على الوزن الكلي للنماذج التي أجابت.",role_crop:"مختص أمراض المحاصيل: 288 مرضًا وآفة على 23 محصولًا صالحًا للأكل",role_health:"مختص صحة النباتات: خبير أمراض ثانٍ من Kindwise",role_gem:"ذكاء اصطناعي للرؤية العامة: يشرح أيضًا السبب والعلاج والوقاية",role_grok:"ذكاء اصطناعي للرؤية العامة من xAI، من عائلة نماذج مختلفة",role_router:"نماذج رؤية مجانية تتبدل تلقائيًا إذا كان أحدها مشغولًا",how_label:"الدليل",how_title:"كيف تُقرأ الورقة",how_lede:"من صورة واحدة إلى إجابة واضحة، في ست خطوات. يُظهر الدليل دائمًا مدى ثقته.",steps:[["التقط الورقة","افتح كاميرا هاتفك أو ارفع صورة. املأ الإطار بورقة واحدة في ضوء النهار وأظهر البقع أو الالتفاف أو العفن بوضوح."],["سمِّ النبات","يحدد الدليل أولًا أي نبات ينظر إليه، لأن البقع نفسها تعني أشياء مختلفة على الطماطم والبطاطس."],["خمسة نماذج تصوّت","تقرأ Crop.health ومختص صحة النباتات وGemini وGrok ومجموعة نماذج الرؤية المجانية الصورة في وقت واحد. يُتخطى النموذج الفاشل ويستمر الباقون في التصويت."],["شاهد الاتفاق","تحصل على عدد مثل «4 من 5 ذكاء اصطناعي متفقون: Early Blight»، وليس نسبة واثقة أكثر من اللازم. عند اتفاق أقل من 50%، يطلب الدليل إعادة الصورة أو استشارة خبير."],["عالجه","تذكر كل نتيجة السبب المحتمل والخطورة والعلاجات العضوية والكيميائية."],["امنع التالي","تأتي نصائح المسافات والري وتناوب المحاصيل مع كل تشخيص."]],road_label:"خارطة الطريق",road_title:"إلى أين نذهب",road_lede:"رؤيتنا: نصيحة مبكرة وصادقة بشأن صحة النباتات لأي شخص لديه هاتف، مع تذكير دائم بالتأكيد مع خبير.",phase_now:"الآن",phases:[["المرحلة 1","المرحلة 1: تطبيق الويب","صورة داخلة، خمسة مصوّتين بالذكاء الاصطناعي، نتيجة اتفاق، وسبب وعلاجات ووقاية خارجة. عرض مباشر يعمل على أي هاتف."],["التالي","الاختبار والضبط","جرّب 10 إلى 15 صورة حقيقية موسومة، ونحو 50 للإبلاغ عن رقم دقة حقيقي، ثم اضبط أوزان المصوّتين. اختياريًا أضف فحص نوع النبات أولًا، ومصادر متخصصة إضافية مثل Agrio وكاشفات Roboflow."],["لاحقًا","المرحلة 2: نموذجنا الخاص","نموذج MobileNet أو YOLOv8 مُدرَّب على PlantVillage وPlantDoc باستخدام وحدة معالجة رسومات Google Colab المجانية، يعمل على Raspberry Pi مع كاميرا أشعة تحت الحمراء أو حرارية، ليتجاوز ما تراه كاميرا الهاتف. وقاعدة معرفة علاجية على الجهاز أيضًا."]],team_label:"الفريق",team_title:"قابل الفريق",team_lede:"طلاب السنة الأولى، JIT، بنغالور.",team_role:"طالب · JIT",footer_about:"أُنشئ نيابة عن طلاب JIT، بنغالور لمشروع السنة الأولى في مختبر IDT (مختبر الابتكار والتفكير التصميمي). طوّره Shyam وTilak وSindhoor وSanjana وSpandana وSrinidhi، طلاب السنة الأولى في JIT، بنغالور.",help_t:"مساعدة",help:"لمسح جيد، استخدم ضوء النهار وورقة واحدة تملأ الإطار ويدًا ثابتة. «X من 5 ذكاء اصطناعي متفقون» يُظهر كم نموذجًا أعطى الإجابة نفسها. «تم التخطي» يعني أن ذلك النموذج لم يستطع الإجابة هذه المرة.",support_t:"الدعم",support:"إذا فشل المسح، تحقق من اتصالك وحاول مرة أخرى. قد يستغرق الخادم حتى دقيقة للاستيقاظ بعد الخمول. اسأل فريق المشروع إذا استمر الفشل.",rules_t:"القواعد والحقوق",rules:"اقتراح ذكاء اصطناعي — تأكد مع خبير زراعي. تُرسَل الصور إلى خدمات ذكاء اصطناعي خارجية (Kindwise وGoogle Gemini وxAI Grok ونماذج OpenRouter) للتحليل، فتجنب الصور الخاصة. مشروع أكاديمي.",team_note:"IDT · مشروع السنة الأولى · ذكاء اصطناعي لكشف أمراض النباتات",copyright:"© 2026 Shyam وTilak وSindhoor وSanjana وSpandana وSrinidhi. جميع الحقوق محفوظة."}
+};
+let lang = "en";
+const t = (k, vars) => {
+  let s = (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
+  if (vars) for (const v in vars) s = s.replace("{"+v+"}", vars[v]);
+  return s;
+};
+
+/* ---------------- state ---------------- */
+let pickedFile = null, pickedURL = null, lastData = null, lastMap = null, statusTimer = null;
+const MAX_MB = 8;
+
+/* ---------------- mode line ---------------- */
+$("#modeLine").classList.toggle("demo", DEMO);
+$("#modeText").textContent = DEMO ? t("mode_demo") : t("mode_live");
+
+/* ---------------- language ---------------- */
+function detectLang(){
+  const saved = localStorage.getItem("sylva-lang");
+  if (saved && I18N[saved]) return saved;
+  const nav = (navigator.language || "en").slice(0,2).toLowerCase();
+  return I18N[nav] ? nav : "en";
+}
+function buildLangMenu(){
+  $("#langMenu").innerHTML = LANGS.map(l =>
+    `<button type="button" role="option" data-lang="${l.code}" class="${l.code===lang?"active":""}" aria-selected="${l.code===lang}">
+       <span>${esc(l.name)}</span><span class="tick">✓</span></button>`).join("");
+  $$("#langMenu button").forEach(b => b.addEventListener("click", () => {
+    setLang(b.dataset.lang);
+    $("#langBox").classList.remove("open");
+    $("#langBtn").setAttribute("aria-expanded","false");
+  }));
+}
+function setLang(code){
+  lang = I18N[code] ? code : "en";
+  localStorage.setItem("sylva-lang", lang);
+  const meta = LANGS.find(l => l.code === lang) || LANGS[0];
+  document.documentElement.lang = lang;
+  document.documentElement.dir = meta.dir;
+  $("#langCurrent").textContent = meta.name;
+  document.title = t("doc_title");
+  $$("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  $("#modeText").textContent = DEMO ? t("mode_demo") : t("mode_live");
+  buildLangMenu();
+  renderVoters(); renderSteps(); renderPhases(); renderTeam();
+  if (lastData) renderResult(lastData, true);
+}
+$("#langBtn").addEventListener("click", e => {
+  e.stopPropagation();
+  const open = $("#langBox").classList.toggle("open");
+  $("#langBtn").setAttribute("aria-expanded", String(open));
+});
+document.addEventListener("click", e => {
+  if (!e.target.closest("#langBox")) { $("#langBox").classList.remove("open"); $("#langBtn").setAttribute("aria-expanded","false"); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#langBox").classList.remove("open"); });
+
+/* ---------------- static sections (translated) ---------------- */
+function renderVoters(){
+  $("#voterRows").innerHTML = VOTERS.map(v =>
+    `<div class="voter-row">
+       <div><b>${esc(v.name)}</b><span>${esc(t("role_"+v.id))}</span></div>
+       <div class="voter-bar"><i data-w="${Math.round(v.w/.3*100)}"></i></div>
+       <div class="voter-w">${v.w.toFixed(2)}</div>
+     </div>`).join("");
+  requestAnimationFrame(() => setTimeout(() =>
+    $$("#voterRows .voter-bar i").forEach(i => i.style.width = i.dataset.w + "%"), 60));
+}
+function renderSteps(){
+  $("#steps").innerHTML = (t("steps") || []).map((s,i) =>
+    `<div class="step"><div class="num">${i+1}</div><h3>${esc(s[0])}</h3><p>${esc(s[1])}</p></div>`).join("");
+}
+function renderPhases(){
+  const now = t("phase_now");
+  $("#phases").innerHTML = (t("phases") || []).map((p,i) =>
+    `<div class="phase ${i===0?"now":""}"><span class="tag">${esc(i===0?now:p[0])}</span><h3>${esc(p[1])}</h3><p>${esc(p[2])}</p></div>`).join("");
+}
+const TEAM = ["Shyam","Tilak","Sindhoor","Sanjana","Spandana","Srinidhi"];
+function renderTeam(){
+  $("#teamGrid").innerHTML = TEAM.map(n =>
+    `<div class="member"><div class="avatar">${esc(n[0])}</div><b>${esc(n)}</b><span>${esc(t("team_role"))}</span></div>`).join("");
+}
+
+/* ---------------- picking a photo ---------------- */
+function setMsg(txt, ok){
+  const m = $("#scanMsg");
+  m.textContent = txt || "";
+  m.classList.toggle("ok", !!ok);
+}
+function validate(f){
+  if (!f) return t("err_read");
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type) && !f.type.startsWith("image/")) return t("err_type");
+  if (f.size > MAX_MB*1024*1024) return t("err_type");
+  return null;
+}
+function pick(file){
+  const err = validate(file);
+  if (err){ setMsg(err); $("#scan").classList.remove("shake"); void $("#scan").offsetWidth; $("#scan").classList.add("shake"); return; }
+  if (pickedURL) URL.revokeObjectURL(pickedURL);
+  pickedFile = file;
+  pickedURL = URL.createObjectURL(file);
+  $("#previewImg").src = pickedURL;
+  $("#previewName").textContent = file.name;
+  $("#preview").classList.add("show");
+  setMsg("");
+  $("#scan").scrollIntoView({behavior:"smooth", block:"center"});
+}
+function clearPick(){
+  pickedFile = null;
+  if (pickedURL){ URL.revokeObjectURL(pickedURL); pickedURL = null; }
+  $("#preview").classList.remove("show");
+  $("#fileGal").value = ""; $("#fileCam").value = "";
+  setMsg("");
+}
+$("#fileGal").addEventListener("change", e => pick(e.target.files[0]));
+$("#fileCam").addEventListener("change", e => pick(e.target.files[0]));
+$("#galBtn").addEventListener("click", () => $("#fileGal").click());
+$("#camBtn").addEventListener("click", () => $("#fileCam").click());
+$("#drop").addEventListener("click", () => $("#fileGal").click());
+$("#drop").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#fileGal").click(); } });
+$("#previewClear").addEventListener("click", clearPick);
+["dragenter","dragover"].forEach(ev => $("#drop").addEventListener(ev, e => { e.preventDefault(); $("#drop").classList.add("drag"); }));
+["dragleave","drop"].forEach(ev => $("#drop").addEventListener(ev, e => { e.preventDefault(); $("#drop").classList.remove("drag"); }));
+$("#drop").addEventListener("drop", e => pick(e.dataTransfer.files[0]));
+
+/* ---------------- scanning ---------------- */
+function setScanning(on){
+  $("#scanning").classList.toggle("on", on);
+  $("#analyseBtn").disabled = on;
+  clearInterval(statusTimer);
+  if (on){
+    const msgs = [t("reading_1"), t("reading_2"), t("reading_3"), t("reading_4")];
+    let i = 0;
+    $("#scanStatus").textContent = msgs[0];
+    statusTimer = setInterval(() => { i = (i+1) % msgs.length; $("#scanStatus").textContent = msgs[i]; }, 2800);
+  }
+}
+async function scan(){
+  if (!pickedFile){
+    setMsg(t("err_read"));
+    $("#scan").classList.remove("shake"); void $("#scan").offsetWidth; $("#scan").classList.add("shake");
+    $("#drop").focus({preventScroll:false});
+    return;
+  }
+  setMsg(""); setScanning(true);
+  try {
+    let data;
+    if (DEMO){
+      await new Promise(r => setTimeout(r, 2600));
+      data = demoData();
+    } else {
+      const fd = new FormData();
+      fd.append("image", pickedFile);
+      const ctrl = new AbortController();
+      const killer = setTimeout(() => ctrl.abort(), 120000);
+      let r;
+      try { r = await fetch(API_URL + "/scan", {method:"POST", body:fd, signal:ctrl.signal}); }
+      finally { clearTimeout(killer); }
+      if (!r.ok){
+        let m = t("err_server") + " " + r.status;
+        try { m = (await r.json()).error || m; } catch(e){}
+        throw new Error(m);
+      }
+      data = await r.json();
+    }
+    lastData = data;
+    renderResult(data);
+    $("#result").scrollIntoView({behavior:"smooth"});
+  } catch(err){
+    const detail = err.name === "AbortError" ? t("err_timeout") : (err.message || t("err_generic"));
+    setMsg(detail.replace(/\.+$/,"") + ". " + t("err_retry"));
+    $("#scanMsg").scrollIntoView({behavior:"smooth", block:"center"});
+  } finally {
+    setScanning(false);
+  }
+}
+$("#analyseBtn").addEventListener("click", scan);
+$("#againBtn").addEventListener("click", () => { clearPick(); window.scrollTo({top:0, behavior:"smooth"}); });
+
+/* ---------------- demo data (demo mode only) ---------------- */
+function demoData(){
+  return {
+    plant:"Tomato", disease:"Early Blight", score:.8, agree:4, valid:5, uncertain:false, cached:false,
+    votes:{crop:"Early Blight", health:"Early Blight", gem:"Early Blight", grok:"Early Blight", router:"Bacterial spot"},
+    info:{severity:"Moderate", plant:"Tomato", disease:"Early Blight",
+      cause:"A fungal disease (Alternaria solani) that spreads in warm, wet weather. It shows as dark spots with concentric rings on older leaves.",
+      organic:["Remove and destroy heavily infected leaves — never compost them.","Spray neem oil or a baking-soda solution every 7–10 days.","Mulch around the base to stop soil splash onto leaves."],
+      chemical:["Apply a copper-based fungicide at the first sign of spots.","Use chlorothalonil or mancozeb sprays, following the label dose."],
+      prevention:["Water at the base of the plant, not on the leaves.","Space plants for airflow and rotate crops each season.","Clear fallen leaves and debris from the bed."]},
+    map:{source:"demo", summary:"The worst patches are on the lower-left leaves.",
+      findings:[
+        {label:"Dark ring spots", kind:"disease", severity:"Moderate", box:{x:.14,y:.22,w:.30,h:.28}, note:"Concentric ring spots typical of early blight."},
+        {label:"Yellowing leaf edge", kind:"damage", severity:"Low", box:{x:.58,y:.55,w:.26,h:.24}, note:"Leaf margin turning yellow near the spots."}
+      ],
+      insects:[{name:"Aphids (Aphididae)", confidence:.62, what_it_does:"Sap-sucking insects that cluster on leaf undersides and spread viruses.", control:"Blast them off with water, or spray insecticidal soap weekly."}]}
+  };
+}
+
+/* ---------------- result rendering ---------------- */
+function sevLevel(s){ return {low:1, moderate:2, high:3}[String(s||"").toLowerCase()] || 2; }
+function sevWord(s){
+  const k = "sev_" + String(s||"unknown").toLowerCase();
+  return I18N[lang] && I18N[lang][k] ? t(k) : (s || t("sev_unknown"));
+}
+function kindWord(k){
+  const key = "kind_" + String(k||"damage");
+  return (I18N[lang] && I18N[lang][key]) ? t(key) : k;
+}
+function treatList(el, items){
+  el.innerHTML = (items && items.length ? items : ["—"]).map(x => `<li>${esc(x)}</li>`).join("");
+}
+function renderResult(d, keepScroll){
+  $("#noResult").style.display = "none";
+  $("#resultCard").classList.add("show");
+  $("#againBtn").classList.add("show");
+
+  const pct = Math.round((+d.score || 0) * 100);
+  const C = 402.1;
+  $("#ringFg").style.strokeDashoffset = C - C * (pct/100);
+  $("#ringNum").textContent = pct + "%";
+  $("#agreeTxt").textContent = t("agree_of", {a:d.agree ?? "–", n:d.valid ?? "–"});
+  $("#vDisease").textContent = d.disease || "—";
+  const info = d.info || {};
+  $("#vPlant").textContent = info.plant || d.plant || t("unknown_plant");
+  $("#vCached").style.display = d.cached ? "inline-block" : "none";
+
+  const lvl = sevLevel(info.severity);
+  [...$("#sevMeter").children].forEach((el,i) => { el.className = i < lvl ? "on-"+lvl : ""; });
+  $("#sevTxt").textContent = sevWord(info.severity);
+
+  const cause = $("#causeBox");
+  if (info.cause){ cause.style.display = "block"; $("#causeTxt").textContent = info.cause; }
+  else cause.style.display = "none";
+
+  const warn = $("#warnBox");
+  if (d.uncertain){ warn.classList.add("show"); warn.textContent = t("uncertain_warn", {pct}); }
+  else warn.classList.remove("show");
+
+  treatList($("#organicList"), info.organic);
+  treatList($("#chemicalList"), info.chemical);
+  treatList($("#preventionList"), info.preference || info.prevention);
+
+  renderVotes(d);
+  renderMap(d.map);
+  if (!keepScroll) $("#resultCard").scrollIntoView({behavior:"smooth", block:"start"});
+}
+function renderVotes(d){
+  const block = $("#votesBlock");
+  if (!d.votes){ block.style.display = "none"; return; }
+  block.style.display = "block";
+  const win = canon(d.disease);
+  $("#votes").innerHTML = VOTERS.map(v => {
+    const ans = d.votes[v.id];
+    const state = !ans ? "skip" : (canon(ans) === win ? "agree" : "diff");
+    const word = state === "skip" ? t("skipped") : state === "agree" ? t("agrees") : t("differs");
+    return `<div class="vote ${state}">
+      <div class="v-name">${esc(v.name)}</div>
+      <div class="v-answer">${ans ? esc(ans) : "—"}</div>
+      <span class="v-status">${word}</span></div>`;
+  }).join("");
+}
+
+/* ---------------- problem map ---------------- */
+const SEV_COLOR = {low:"#7da05c", moderate:"#d9a441", high:"#e0654f"};
+const sevColor = s => SEV_COLOR[String(s||"").toLowerCase()] || "#d9a441";
+let activeFinding = -1;
+
+function renderMap(m){
+  const block = $("#mapBlock");
+  lastMap = m || null;
+  activeFinding = -1;
+  resetZoom();
+  if (!m || !pickedURL){ block.style.display = "none"; return; }
+  block.style.display = "block";
+  $("#mapImg").src = pickedURL;
+
+  const fs = m.findings || [];
+  $("#heatLayer").innerHTML = fs.map(f => {
+    const cx = (f.box.x + f.box.w/2) * 100, cy = (f.box.y + f.box.h/2) * 100;
+    const r = Math.max(f.box.w, f.box.h) * 100 * 1.15;
+    return `<div class="heat" style="left:${cx}%;top:${cy}%;width:${r}%;aspect-ratio:1;translate:-50% -50%;background:radial-gradient(circle, ${sevColor(f.severity)}cc 0%, ${sevColor(f.severity)}55 45%, transparent 70%)"></div>`;
+  }).join("");
+
+  $("#boxLayer").innerHTML = fs.map((f,i) =>
+    `<button type="button" class="map-box" data-i="${i}" style="--c:${sevColor(f.severity)};left:${f.box.x*100}%;top:${f.box.y*100}%;width:${f.box.w*100}%;height:${f.box.h*100}%" aria-label="${esc(t("zoom_to"))} ${esc(f.label)}"><b>${i+1}</b></button>`).join("");
+
+  $("#mapList").innerHTML = fs.length ? fs.map((f,i) =>
+    `<button type="button" class="finding" data-i="${i}" style="--c:${sevColor(f.severity)}">
+       <span class="f-num">${i+1}</span>
+       <span><strong>${esc(f.label)}</strong><em>${esc(kindWord(f.kind))} · ${esc(sevWord(f.severity))}</em>
+       ${f.note ? `<span class="f-note">${esc(f.note)}</span>` : ""}</span>
+     </button>`).join("")
+    : `<p style="color:var(--ink-faint);font-size:14px">${esc(t("no_map"))}</p>`;
+
+  const approx = m.source && m.source !== "gemini" && m.source !== "demo" ? " " + t("approximate") : "";
+  $("#mapSum").textContent = (m.summary || "") + approx;
+  $("#mapNote").textContent = "";
+
+  $$(".map-box").forEach(b => b.addEventListener("click", () => focusFinding(+b.dataset.i)));
+  $$(".finding").forEach(b => b.addEventListener("click", () => focusFinding(+b.dataset.i)));
+
+  const ib = $("#insectsBlock");
+  if (m.insects && m.insects.length){
+    ib.style.display = "block";
+    $("#insectsTitle").textContent = t("insects") + (m.source === "demo" ? " (" + t("example") + ")" : "");
+    $("#insectGrid").innerHTML = m.insects.map(i =>
+      `<div class="insect"><strong>${esc(i.name)}</strong><span class="sure">${Math.round((+i.confidence||0)*100)}% ${esc(t("sure_word"))}</span>
+       <p>${esc(i.what_it_does || "")}</p><p><b>${esc(t("what_to_do"))}:</b> ${esc(i.control || "")}</p></div>`).join("");
+  } else ib.style.display = "none";
+}
+function focusFinding(i){
+  if (!lastMap || !lastMap.findings[i]) return;
+  const f = lastMap.findings[i];
+  activeFinding = i;
+  const z = $("#mapZoom");
+  const cx = (f.box.x + f.box.w/2) * 100, cy = (f.box.y + f.box.h/2) * 100;
+  z.style.transformOrigin = `${cx}% ${cy}%`;
+  z.style.transform = "scale(2.6)";
+  $$(".map-box").forEach(b => b.classList.toggle("active", +b.dataset.i === i));
+  $$(".finding").forEach(b => b.classList.toggle("active", +b.dataset.i === i));
+  $("#mapNote").textContent = `${i+1}. ${f.label} — ${kindWord(f.kind)} · ${sevWord(f.severity)}` + (f.note ? ` · ${f.note}` : "");
+}
+function resetZoom(){
+  const z = $("#mapZoom");
+  if (z){ z.style.transform = "scale(1)"; }
+  activeFinding = -1;
+  $$(".map-box").forEach(b => b.classList.remove("active"));
+  $$(".finding").forEach(b => b.classList.remove("active"));
+  const n = $("#mapNote"); if (n) n.textContent = "";
+}
+$("#heatBtn").addEventListener("click", () => {
+  const st = $("#mapStage");
+  const on = st.classList.toggle("heated");
+  $("#heatBtn").setAttribute("aria-pressed", String(on));
+});
+$("#zoomReset").addEventListener("click", resetZoom);
+
+/* ---------------- reveal on scroll ---------------- */
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); }
+}), {threshold:.12});
+$$(".reveal").forEach(el => io.observe(el));
+
+/* ---------------- init ---------------- */
+lang = detectLang();
+setLang(lang);
+</script>
+</body>
+</html>

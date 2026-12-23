@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: sylva-leaf-backend
+    runtime: python
+    plan: free
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --timeout 120"
+    workingDir: backend
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.10
+      - key: KINDWISE_CROP_KEY
+        sync: false
+      - key: KINDWISE_HEALTH_KEY
+        sync: false
+      - key: GEMINI_KEY
+        sync: false
+      - key: XAI_API_KEY
+        sync: false
+      - key: OPENROUTER_KEY
+        sync: false
+      - key: MISTRAL_KEY
+        sync: false
+      - key: GROQ_KEY
+        sync: false
+      - key: CROP_DAILY_CAP
+        value: "10"
+      - key: HEALTH_DAILY_CAP
+        value: "10"
+      - key: GROK_DAILY_CAP
+        value: "20"
+      - key: OPENROUTER_DAILY_CAP
+        value: "45"
+      - key: KINDWISE_MODE
+        value: "always"
+      - key: AI_TIMEOUT
+        value: "40"
+      - key: GROK_TIMEOUT
+        value: "90"
+      - key: ROUTER_MAX_TRIES
+        value: "4"
+      - key: ROUTER_MAX_MODELS
+        value: "15"
+      - key: ALLOWED_ORIGINS
+        value: "*"
