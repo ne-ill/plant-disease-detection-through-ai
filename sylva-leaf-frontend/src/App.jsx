@@ -7,6 +7,44 @@ function App() {
   const [imageSrc, setImageSrc] = useState(null)
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  const API_URL = import.meta.env.VITE_API_URL || 'https://sylva-leaf-detection.vercel.app'
+
+  const analyzeImage = async () => {
+    if (!imageSrc) return
+    setLoading(true)
+    setError(null)
+    setStep('analyzing')
+    
+    try {
+      // Convert data URL to blob
+      const res = await fetch(imageSrc)
+      const blob = await res.blob()
+      
+      const formData = new FormData()
+      formData.append('image', blob, 'image.jpg')
+      
+      const response = await fetch(`${API_URL}/scan`, {
+        method: 'POST',
+        body: formData
+      })
+      
+      const data = await response.json()
+      
+      if (!response.ok) {
+        throw new Error(data.error || 'Analysis failed')
+      }
+      
+      setResult(data)
+      setStep('result')
+    } catch (err) {
+      setError(err.message)
+      setStep('upload')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const steps = {
     welcome: () => (
@@ -44,7 +82,17 @@ function App() {
               }
             }}
           />
-          <button className="btn-back" onClick={() => setStep('welcome')}>
+          {imageSrc && (
+            <div style={{marginTop: '1rem'}}>
+              <img src={imageSrc} alt="Preview" style={{maxWidth: '200px', maxHeight: '200px', borderRadius: '8px'}} />
+              <br />
+              <button className="btn-start" onClick={analyzeImage} disabled={loading}>
+                {loading ? 'Analyzing...' : 'Analyze'}
+              </button>
+              {error && <p style={{color: 'red', marginTop: '0.5rem'}}>{error}</p>}
+            </div>
+          )}
+          <button className="btn-back" onClick={() => { setStep('welcome'); setImageSrc(null); }}>
             Back
           </button>
         </div>
@@ -111,10 +159,10 @@ function App() {
               </div>
             </div>
           )}
-          <button className="btn-restart" onClick={() => setStep('welcome')}>
+          <button className="btn-restart" onClick={() => { setStep('welcome'); setImageSrc(null); setResult(null); }}>
             Analyze Another
           </button>
-          <button className="btn-back" onClick={() => setStep('welcome')}>
+          <button className="btn-back" onClick={() => { setStep('welcome'); setImageSrc(null); setResult(null); }}>
             Back
           </button>
         </div>
