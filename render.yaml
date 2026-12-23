@@ -5,7 +5,7 @@ services:
     plan: free
     buildCommand: "pip install -r requirements.txt"
     startCommand: "gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --timeout 120"
-    workingDir: backend
+    rootDir: backend
     envVars:
       - key: PYTHON_VERSION
         value: 3.14.10
