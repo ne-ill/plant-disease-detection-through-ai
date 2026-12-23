@@ -87,9 +87,7 @@ function App() {
                 <h3>Organic Treatments:</h3>
                 <ul>
                   {data.organic && data.organic.length > 0 ? (
-                    data.organic.map((t, i) => <li key={i}>{t}</li>) : (
-                      <li>None detected</li>
-                    )
+                    data.organic.map((t, i) => <li key={i}>{t}</li>)
                   ) : (
                     <li>None detected</li>
                   )}
@@ -97,9 +95,7 @@ function App() {
                 <h3>Chemical Treatments:</h3>
                 <ul>
                   {data.chemical && data.chemical.length > 0 ? (
-                    data.chemical.map((t, i) => <li key={i}>{t}</li>) : (
-                      <li>None detected</li>
-                    )
+                    data.chemical.map((t, i) => <li key={i}>{t}</li>)
                   ) : (
                     <li>None detected</li>
                   )}
@@ -107,9 +103,7 @@ function App() {
                 <h3>Prevention Tips:</h3>
                 <ul>
                   {data.prevention && data.prevention.length > 0 ? (
-                    data.prevention.map((t, i) => <li key={i}>{t}</li>) : (
-                      <li>None detected</li>
-                    )
+                    data.prevention.map((t, i) => <li key={i}>{t}</li>)
                   ) : (
                     <li>None detected</li>
                   )}
