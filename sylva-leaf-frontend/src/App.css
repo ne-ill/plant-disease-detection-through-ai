@@ -134,6 +134,39 @@ p {
   background: #c8e6c9;
 }
 
+/* App-specific buttons */
+.btn-start {
+  background: var(--accent);
+  color: white;
+  border: none;
+}
+
+.btn-start:hover {
+  background: #2a6d28;
+  transform: translateY(-1px);
+  box-shadow: var(--shadow);
+}
+
+.btn-back {
+  background: var(--bg-subtle);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btn-back:hover {
+  background: #e0e0e0;
+}
+
+.btn-restart {
+  background: var(--accent-bg);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+}
+
+.btn-restart:hover {
+  background: #c8e6c9;
+}
+
 /* Result card */
 .result-card {
   width: 100%;
